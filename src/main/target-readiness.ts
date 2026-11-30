@@ -21,10 +21,8 @@ import {
   resolveConfiguredPath,
   type ResolvedWorkspaceTarget,
 } from "./workspace-registry.js";
-import {
-  checkColimaPrerequisites,
-  type ExecutableResolver,
-} from "./container-runtimes/colima.js";
+import { createBuiltInExtensionHost } from "./extensions/built-ins.js";
+import type { BuiltInExtensionHost } from "./extensions/host.js";
 
 function detail(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -198,7 +196,7 @@ export interface TargetReadinessOptions {
   /** Undefined keeps legacy/library callers from consulting host Git. */
   readonly inheritHostGitConfig?: boolean;
   readonly inspectHostGitConfiguration?: HostGitConfigurationInspector;
-  readonly resolveContainerExecutable?: ExecutableResolver;
+  readonly extensionHost?: BuiltInExtensionHost;
 }
 
 export async function checkTargetReadiness(
@@ -305,26 +303,15 @@ export async function checkTargetReadiness(
 
   if (resolvedTarget.target.containerRuntime) {
     try {
-      await checkColimaPrerequisites(
-        resolvedTarget,
-        options.resolveContainerExecutable,
+      checks.push(
+        ...(await (
+          options.extensionHost ?? createBuiltInExtensionHost()
+        ).checkTargetReadiness(resolvedTarget)),
       );
-      checks.push({
-        id: "container-runtime",
-        label: "Isolated containers",
-        status: "warning",
-        detail:
-          "Colima and the Docker CLI are available. The target VM starts with the capsule.",
-        details: [
-          "Containers can mount only this target's configured host directories.",
-          "Container traffic uses the VM network and is not filtered by the capsule process network policy.",
-          "Images, containers, and volumes persist for this target until its Docker environment is reset.",
-        ],
-      });
     } catch (error) {
       checks.push({
-        id: "container-runtime",
-        label: "Isolated containers",
+        id: "container-runtime-extension",
+        label: "Container runtime extension",
         status: "fail",
         detail: detail(error),
       });

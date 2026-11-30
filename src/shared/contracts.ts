@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { CredentialReference, CredentialStatus } from "./credentials.js";
 import type { MetadataEntry } from "./metadata.js";
 import type { Preferences, ResolvedTheme } from "./preferences.js";
+import type { ExtensionInventoryEntry } from "./extensions.js";
 
 /** Preferences plus what the theme currently resolves to. */
 export interface PreferencesState {
@@ -53,7 +54,7 @@ export interface KubernetesContextSummary {
 
 export interface ContainerRuntimeSummary {
   mode: "isolated";
-  provider: "colima";
+  provider: string;
   persistence: "target";
   resources: {
     cpus: number;
@@ -195,15 +196,23 @@ export interface RuntimePaths {
   brokerHelper?: string;
   /** Directory holding the workspace context the agent may read. */
   context?: string;
-  /** Target-owned container engine paths. The engine state itself is never a
-   * sandbox filesystem grant; only its exact socket is reachable. */
+  /**
+   * Resources prepared by a versioned extension target service. Provider
+   * state remains opaque to the core; only declared capsule resources are
+   * copied into the sandbox and process environment.
+   */
   containerRuntime?: {
-    provider: "colima";
-    profile: string;
+    extensionId: string;
+    serviceId: string;
+    contract: string;
+    activationSessionId: string;
+    provider: string;
     stateDirectory: string;
-    colimaHome: string;
-    socket: string;
-    dockerConfig: string;
+    capsule: {
+      sockets: Array<{ permissionId: string; path: string }>;
+      environment: Record<string, string>;
+    };
+    providerState: Record<string, string>;
   };
 }
 
@@ -364,6 +373,8 @@ export const credentialForgetInput = z.object({
 });
 
 export interface OpsCapsuleApi {
+  /** Bundled extensions and the targets on which they are configured. */
+  listExtensions(): Promise<ExtensionInventoryEntry[]>;
   listWorkspaces(): Promise<WorkspaceCatalog>;
   getWorkspace(workspaceId: string): Promise<WorkspaceDocument>;
   createWorkspace(manifest: WorkspaceManifest): Promise<WorkspaceDocument>;

@@ -8,6 +8,7 @@ import { IPC } from "../shared/ipc.js";
 import type { PreferencesState } from "../shared/contracts.js";
 
 const api: OpsCapsuleApi = {
+  listExtensions: () => ipcRenderer.invoke(IPC.listExtensions),
   listWorkspaces: () => ipcRenderer.invoke(IPC.listWorkspaces),
   getWorkspace: (workspaceId) =>
     ipcRenderer.invoke(IPC.getWorkspace, { workspaceId }),

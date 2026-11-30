@@ -5,9 +5,10 @@ core isolation application. The core owns workspaces, targets, capsules,
 credentials, permission grants, and sandbox policy. An extension contributes
 typed functionality and requests a bounded set of capabilities.
 
-The current slice defines and tests the contract only. It does not discover,
-install, enable, or execute extensions. Only the `built-in` execution mode is
-valid, and no built-in has yet been migrated to the contract.
+The current implementation includes a compile-time built-in host and has moved
+the Colima container runtime behind its first versioned target-service
+contract. It does not discover, install, or execute external extension
+packages. Only the `built-in` execution mode is valid.
 
 See [ADR 0011](adr/0011-secure-extension-contract.md) for the architecture and
 [the extension threat model](extension-security.md) for the security boundary.
@@ -36,9 +37,11 @@ execution:
   mode: built-in
 ```
 
-The complete Colima-shaped example is
+The complete Colima manifest is
 [`examples/extensions/colima/extension.yaml`](../examples/extensions/colima/extension.yaml).
-It is illustrative and is not loaded by the application.
+The trusted implementation and an equivalent compiled manifest are registered
+by the application; the YAML remains the reviewable example, not a dynamically
+loaded entry point.
 
 `metadata.publisher` is a display claim, not verification. A future installer
 will record the package source, digest, signature/provenance, and approval
@@ -81,8 +84,11 @@ permissions:
 - Capsule permissions govern the exact resources the core may add to a target
   capsule because of that extension.
 
-A parsed request is not an approval. Grants are stored by the core and bound to
-an exact extension version, verified manifest digest, and activation scope.
+A parsed request is not an approval. The built-in host binds each activation to
+an exact extension version, canonical manifest digest, and activation scope.
+For the current compile-time built-ins, the reviewed compiled manifest is also
+the exact grant. Persisted user grants are required before external packages or
+optional built-ins can be enabled.
 
 The manifest cannot contain arbitrary filesystem or socket paths, command-line
 shell expressions, environment values, or credentials. Permission vocabulary is
@@ -90,9 +96,11 @@ closed: unknown fields fail validation.
 
 ## Scope and lifecycle
 
-Extensions are installed globally but enabled explicitly. Settings and grants
-may be application-, workspace-, or target-scoped. A target service normally
-activates for a particular capsule session.
+Extensions are installed globally but enabled explicitly. In the current
+compatibility layer, declaring `containerRuntime.provider: colima` on a target
+enables the bundled Colima extension for that target. Settings and grants may
+be application-, workspace-, or target-scoped. Its target service activates for
+a particular capsule session.
 
 The lifecycle phases are:
 
@@ -109,15 +117,29 @@ source must remain isolated to that source.
 
 ## Host API
 
-`opscapsule.dev/extension-host/v1alpha1` initially contains only:
+`opscapsule.dev/extension-host/v1alpha1` contains:
 
 - an activation context bound to extension id, exact version, manifest digest,
   workspace/target/session identity, and granted permissions;
 - schema-validated settings reads; and
 - readiness-result reporting.
 
-It intentionally contains no generic filesystem, process, network, credential,
-socket, renderer, or Electron operation. Later slices will introduce narrowly
-typed brokers while migrating a built-in extension. New authority classes
+The Colima migration adds a separate
+`opscapsule.dev/container-runtime/v1alpha1` target-service contract. The service
+can prepare, start, stop, reset, and inspect persistent runtime state. Before
+the core exposes its results, it verifies that every socket permission and
+environment variable was declared by the extension manifest. The sandbox and
+process environment consume only that validated resource set.
+
+The host intentionally contains no generic filesystem, process, network,
+credential, socket, renderer, or Electron operation. New authority classes
 require an explicit core change and security review; arbitrary plugins do not
 get to invent them.
+
+## Built-in inventory
+
+The global **Extensions** view is read-only in this slice. It shows bundled
+metadata, lifecycle state, declared contributions and permissions, configured
+targets, and the most recently observed readiness for those targets. It does
+not imply third-party package isolation and offers no install, uninstall, or
+side-load action.

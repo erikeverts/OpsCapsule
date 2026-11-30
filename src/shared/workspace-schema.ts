@@ -241,7 +241,8 @@ const networkPolicySchema = z
 
 export const containerRuntimeSchema = z.object({
   mode: z.literal("isolated"),
-  provider: z.literal("colima").default("colima"),
+  /** Resolved through the versioned extension target-service registry. */
+  provider: identifier.default("colima"),
   persistence: z.literal("target").default("target"),
   resources: z
     .object({

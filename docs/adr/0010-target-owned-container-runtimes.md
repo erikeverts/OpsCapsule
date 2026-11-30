@@ -2,7 +2,8 @@
 
 - Status: Accepted
 - Date: 2026-11-05
-- Implementation: `src/main/container-runtimes/colima.ts`
+- Implementation: `src/main/extensions/colima.ts` and
+  `src/main/container-runtimes/colima.ts`
 
 ## Context
 
@@ -39,8 +40,9 @@ allowlist. Persistent VM state lives under the deliberately short
 Lima resolves symlinks before constructing its internal sockets, and macOS
 rejects those sockets when their resolved path reaches its Unix-domain limit.
 
-The manifest contract is provider-neutral at the target boundary even though
-the current provider enum contains only `colima`:
+The manifest contract is provider-neutral at the target boundary. Provider ids
+are resolved through the versioned extension target-service registry; `colima`
+is the only bundled implementation today:
 
 ```yaml
 containerRuntime:

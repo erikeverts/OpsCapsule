@@ -2,7 +2,9 @@
 
 OpsCapsule can give a target its own Docker engine without exposing Docker
 Desktop or `/var/run/docker.sock`. The first implementation uses a target-owned
-[Colima](https://github.com/abiosoft/colima) VM on macOS.
+[Colima](https://github.com/abiosoft/colima) VM on macOS. Colima is registered
+as a bundled extension implementing the versioned container-runtime target
+service; no external plugin code is loaded.
 
 ## Prerequisites
 

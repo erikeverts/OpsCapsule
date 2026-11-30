@@ -1,4 +1,5 @@
 export const IPC = {
+  listExtensions: "extension:list",
   listWorkspaces: "workspace:list",
   getWorkspace: "workspace:get",
   createWorkspace: "workspace:create",
