@@ -589,3 +589,47 @@ export interface ExtensionHostApiV1Alpha1 {
   readSettings(contributionId: string): Promise<unknown>;
   reportReadiness(result: ExtensionReadinessResult): Promise<void>;
 }
+
+export type ExtensionContributionKind =
+  | "settings"
+  | "readinessCheck"
+  | "action"
+  | "taskSource"
+  | "contextSource"
+  | "targetService";
+
+export interface ExtensionContributionSummary {
+  id: string;
+  label: string;
+  kind: ExtensionContributionKind;
+  scope: ExtensionScope;
+  contract?: string;
+}
+
+export interface ExtensionTargetStatus {
+  workspaceId: string;
+  workspaceName: string;
+  targetId: string;
+  targetName: string;
+  phase: ExtensionLifecyclePhase;
+  readiness?: "ready" | "attention" | "blocked";
+}
+
+/** Renderer-safe inventory. It contains no settings, paths, or grant values. */
+export interface ExtensionInventoryEntry {
+  id: string;
+  name: string;
+  version: string;
+  publisher: string;
+  description?: string;
+  source: "bundled";
+  execution: "built-in";
+  compatible: boolean;
+  phase: ExtensionLifecyclePhase;
+  contributions: ExtensionContributionSummary[];
+  permissions: {
+    host: string[];
+    capsule: string[];
+  };
+  targets: ExtensionTargetStatus[];
+}

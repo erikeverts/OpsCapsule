@@ -14,6 +14,8 @@ import {
 } from "../src/main/runtime-directory.js";
 import { WorkspaceRegistry } from "../src/main/workspace-registry.js";
 import { parseWorkspaceManifest } from "../src/shared/workspace-schema.js";
+import type { RuntimePaths } from "../src/shared/contracts.js";
+import type { ContainerRuntimePreparation } from "../src/main/extensions/host.js";
 
 const temporaryDirectories: string[] = [];
 const temporaryRuntimeHomes: string[] = [];
@@ -62,6 +64,29 @@ async function shortRuntimeRoot(): Promise<string> {
   return root;
 }
 
+function runtimePaths(
+  preparation: ContainerRuntimePreparation,
+): NonNullable<RuntimePaths["containerRuntime"]> {
+  return {
+    extensionId: "dev.opscapsule.colima",
+    serviceId: "docker-runtime",
+    contract: "opscapsule.dev/container-runtime/v1alpha1",
+    activationSessionId: "test-session",
+    ...preparation,
+  };
+}
+
+function colimaDetails(paths: NonNullable<RuntimePaths["containerRuntime"]>) {
+  return {
+    colimaHome: paths.providerState.colimaHome!,
+    profile: paths.providerState.profile!,
+    dockerConfig: paths.providerState.dockerConfig!,
+    socket: paths.capsule.sockets.find(
+      ({ permissionId }) => permissionId === "docker-socket",
+    )!.path,
+  };
+}
+
 describe("isolated container runtime", () => {
   it("validates the containment requirements in the manifest", () => {
     const base = {
@@ -102,6 +127,16 @@ describe("isolated container runtime", () => {
       diskGiB: 60,
     });
 
+    const futureProvider = structuredClone(base);
+    (futureProvider.targets[0]! as { containerRuntime: unknown }).containerRuntime = {
+      mode: "isolated",
+      provider: "future-runtime",
+    };
+    expect(
+      parseWorkspaceManifest(futureProvider).targets[0]?.containerRuntime
+        ?.provider,
+    ).toBe("future-runtime");
+
     const contextOnly = structuredClone(base);
     contextOnly.targets[0]!.isolation.mode = "context-only";
     expect(() => parseWorkspaceManifest(contextOnly)).toThrow(
@@ -129,26 +164,27 @@ describe("isolated container runtime", () => {
       { containerRuntimeHomeRoot: runtimeRoot },
     );
     const paths = runtime.containerRuntime!;
-    temporaryRuntimeHomes.push(paths.colimaHome);
+    const details = colimaDetails(paths);
+    temporaryRuntimeHomes.push(details.colimaHome);
     const environment = buildWorkspaceEnvironment(runtime, target);
 
     expect(paths.stateDirectory).not.toContain(runtime.targetState);
-    expect(paths.dockerConfig).toContain(runtime.targetState);
-    expect(paths.colimaHome).toContain(runtimeRoot);
-    expect((await lstat(paths.colimaHome)).isSymbolicLink()).toBe(false);
-    expect(Buffer.byteLength(paths.socket) + 1).toBeLessThanOrEqual(104);
+    expect(details.dockerConfig).toContain(runtime.targetState);
+    expect(details.colimaHome).toContain(runtimeRoot);
+    expect((await lstat(details.colimaHome)).isSymbolicLink()).toBe(false);
+    expect(Buffer.byteLength(details.socket) + 1).toBeLessThanOrEqual(104);
     expect(
       Buffer.byteLength(
         join(
-          paths.colimaHome,
+          details.colimaHome,
           "_lima",
-          `colima-${paths.profile}`,
+          `colima-${details.profile}`,
           "ssh.sock.1234567890123456",
         ),
       ) + 1,
     ).toBeLessThanOrEqual(104);
-    expect(environment.DOCKER_HOST).toBe(`unix://${paths.socket}`);
-    expect(environment.DOCKER_CONFIG).toBe(paths.dockerConfig);
+    expect(environment.DOCKER_HOST).toBe(`unix://${details.socket}`);
+    expect(environment.DOCKER_CONFIG).toBe(details.dockerConfig);
     expect(environment.DOCKER_CONTEXT).toBeUndefined();
 
     const legacyEntry = join(paths.stateDirectory, "legacy-cache");
@@ -159,7 +195,7 @@ describe("isolated container runtime", () => {
       target,
       runtimeRoot,
     );
-    expect((await lstat(join(paths.colimaHome, "legacy-cache"))).isDirectory())
+    expect((await lstat(join(details.colimaHome, "legacy-cache"))).isDirectory())
       .toBe(true);
     await expect(lstat(legacyEntry)).rejects.toMatchObject({ code: "ENOENT" });
   });
@@ -169,15 +205,18 @@ describe("isolated container runtime", () => {
     const runtimeRoot = await shortRuntimeRoot();
     const targetState = join(root, "target-state");
     await mkdir(targetState, { recursive: true });
-    const paths = await createColimaRuntimePaths(
-      root,
-      targetState,
-      target,
-      runtimeRoot,
+    const paths = runtimePaths(
+      await createColimaRuntimePaths(
+        root,
+        targetState,
+        target,
+        runtimeRoot,
+      ),
     );
-    temporaryRuntimeHomes.push(paths.colimaHome);
-    await mkdir(join(paths.colimaHome, paths.profile), { recursive: true });
-    await writeFile(paths.socket, "test socket placeholder");
+    const details = colimaDetails(paths);
+    temporaryRuntimeHomes.push(details.colimaHome);
+    await mkdir(join(details.colimaHome, details.profile), { recursive: true });
+    await writeFile(details.socket, "test socket placeholder");
     const calls: Array<{
       executable: string;
       args: string[];
@@ -187,27 +226,17 @@ describe("isolated container runtime", () => {
       calls.push({ executable, args, env: options.env });
       return { stdout: "", stderr: "" };
     };
-    const runtime = {
-      root,
-      home: join(root, "home"),
-      temp: join(root, "temp"),
-      kubeconfig: join(root, "kubeconfig"),
-      sandboxConfig: join(root, "sandbox.json"),
-      targetState,
-      agentState: join(targetState, "agent"),
-      containerRuntime: paths,
-    };
     const provider = new ColimaContainerRuntime(
       execute,
       async (command) => `/tools/${command}`,
       "darwin",
     );
 
-    await provider.start(runtime, target);
+    await provider.start(paths, target);
 
     expect(calls[0]).toEqual(expect.objectContaining({
       executable: "/tools/colima",
-      args: ["stop", paths.profile, "--force"],
+      args: ["stop", details.profile, "--force"],
     }));
     expect(calls[1]).toEqual(expect.objectContaining({
       executable: "/tools/colima",
@@ -226,16 +255,16 @@ describe("isolated container runtime", () => {
     expect(calls[1]!.args.join(" ")).not.toContain(process.env.HOME ?? "~");
     expect(calls[1]!.env).toEqual(
       expect.objectContaining({
-        COLIMA_HOME: paths.colimaHome,
-        LIMA_HOME: join(paths.colimaHome, "_lima"),
-        COLIMA_CACHE_HOME: join(paths.colimaHome, "cache"),
-        DOCKER_CONFIG: paths.dockerConfig,
+        COLIMA_HOME: details.colimaHome,
+        LIMA_HOME: join(details.colimaHome, "_lima"),
+        COLIMA_CACHE_HOME: join(details.colimaHome, "cache"),
+        DOCKER_CONFIG: details.dockerConfig,
       }),
     );
     expect(calls[2]!.args).toEqual(
       expect.arrayContaining([
         "--host",
-        `unix://${paths.socket}`,
+        `unix://${details.socket}`,
         "version",
       ]),
     );

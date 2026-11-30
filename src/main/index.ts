@@ -83,11 +83,7 @@ import {
 } from "./renderer-protocol.js";
 import { initializeHostToolEnvironment } from "./host-tools.js";
 import { resolveHostGitConfigInheritance } from "../shared/git-config.js";
-import {
-  ColimaContainerRuntime,
-  createTargetColimaRuntimePaths,
-  hasTargetColimaPersistentData,
-} from "./container-runtimes/colima.js";
+import { createBuiltInExtensionHost } from "./extensions/built-ins.js";
 
 app.setName("OpsCapsule");
 protocol.registerSchemesAsPrivileged([
@@ -110,7 +106,7 @@ if (isPackagedSmokeTest && smokeUserData) {
 
 let mainWindow: BrowserWindow | null = null;
 let workspaceRegistry: WorkspaceRegistry;
-const containerRuntime = new ColimaContainerRuntime();
+const extensionHost = createBuiltInExtensionHost();
 const hasSingleInstanceLock =
   isPackagedSmokeTest || app.requestSingleInstanceLock();
 
@@ -122,7 +118,7 @@ const terminalManager = new TerminalManager({
   forkWorker: (workerPath, options) =>
     utilityProcess.fork(workerPath, [], options),
   workerPath: join(__dirname, "terminal-worker.cjs"),
-  onSessionStopped: (runtime) => containerRuntime.stop(runtime),
+  onSessionStopped: (runtime) => extensionHost.stopContainerRuntime(runtime),
 });
 
 function registerRendererProtocol(): void {
@@ -137,6 +133,18 @@ function registerRendererProtocol(): void {
 }
 
 function registerIpcHandlers(): void {
+  ipcMain.handle(IPC.listExtensions, async () => {
+    const { workspaces } = await workspaceRegistry.catalog();
+    const targets = await Promise.all(
+      workspaces.flatMap((workspace) =>
+        workspace.targets.map((target) =>
+          workspaceRegistry.resolveTarget(workspace.id, target.id),
+        ),
+      ),
+    );
+    return extensionHost.inventory(targets);
+  });
+
   ipcMain.handle(IPC.listWorkspaces, () => workspaceRegistry.catalog());
 
   ipcMain.handle(IPC.getWorkspace, (_event, input: unknown) => {
@@ -171,7 +179,7 @@ function registerIpcHandlers(): void {
         target.id,
       );
       if (
-        await hasTargetColimaPersistentData(
+        await extensionHost.hasPersistentData(
           app.getPath("userData"),
           resolvedTarget,
         )
@@ -314,6 +322,7 @@ function registerIpcHandlers(): void {
         ),
       {
         inheritHostGitConfig,
+        extensionHost,
       },
     );
   });
@@ -436,11 +445,11 @@ function registerIpcHandlers(): void {
           reference,
           scopeContext(reference.scope, credentialContext),
         ),
-      { inheritHostGitConfig },
+      { inheritHostGitConfig, extensionHost },
     );
     let broker: CredentialBrokerSession | undefined;
     try {
-      await containerRuntime.start(runtime, resolvedTarget);
+      await extensionHost.startContainerRuntime(runtime, resolvedTarget);
       const isolation = await prepareIsolation(runtime, resolvedTarget);
 
       const references = [
@@ -471,7 +480,7 @@ function registerIpcHandlers(): void {
       );
     } catch (error) {
       await broker?.close();
-      await containerRuntime.stop(runtime);
+      await extensionHost.stopContainerRuntime(runtime);
       await cleanupWorkspaceRuntime(runtime);
       throw error;
     }
@@ -510,11 +519,10 @@ function registerIpcHandlers(): void {
     if (!resolvedTarget.target.containerRuntime) {
       throw new Error("This target does not declare a container runtime");
     }
-    const paths = await createTargetColimaRuntimePaths(
+    await extensionHost.resetContainerRuntime(
       app.getPath("userData"),
       resolvedTarget,
     );
-    await containerRuntime.reset(paths, resolvedTarget);
   });
 }
 

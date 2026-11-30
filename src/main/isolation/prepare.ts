@@ -64,9 +64,12 @@ export async function prepareIsolation(
   const gitExecutablePaths = runtime.gitExecutable
     ? await resolvePathChain(runtime.gitExecutable)
     : [];
-  const containerSocketPaths = runtime.containerRuntime
-    ? await resolvePathChain(runtime.containerRuntime.socket)
-    : [];
+  const containerSockets = runtime.containerRuntime?.capsule.sockets ?? [];
+  const containerSocketPaths = (
+    await Promise.all(
+      containerSockets.map(({ path }) => resolvePathChain(path)),
+    )
+  ).flat();
 
   return new SandboxRuntimeIsolationBackend({
     runtime,
@@ -80,7 +83,7 @@ export async function prepareIsolation(
     network: resolvedTarget.target.isolation.network,
     allowedUnixSockets: [
       runtime.brokerSocket,
-      runtime.containerRuntime?.socket,
+      ...containerSockets.map(({ path }) => path),
     ].filter((path): path is string => Boolean(path)),
   }).prepare();
 }

@@ -53,7 +53,8 @@ import {
   type HostGitExecutableResolver,
   type HostGitConfigurationInspector,
 } from "./git-config.js";
-import { createColimaRuntimePaths } from "./container-runtimes/colima.js";
+import { createBuiltInExtensionHost } from "./extensions/built-ins.js";
+import type { BuiltInExtensionHost } from "./extensions/host.js";
 
 const inheritedEnvironmentVariables = new Set([
   "PATH",
@@ -360,6 +361,8 @@ export interface WorkspaceRuntimeOptions {
   readonly resolveHostGitExecutable?: HostGitExecutableResolver;
   /** Test/embedding override; production uses ~/.opscapsule/cr. */
   readonly containerRuntimeHomeRoot?: string;
+  /** Main supplies its long-lived host so activation state follows sessions. */
+  readonly extensionHost?: BuiltInExtensionHost;
 }
 
 export async function createWorkspaceRuntime(
@@ -520,14 +523,16 @@ export async function createWorkspaceRuntime(
       // The original PATH remains available if the shim cannot be created.
     }
   }
-  const containerRuntime = resolvedTarget.target.containerRuntime
-    ? await createColimaRuntimePaths(
-        baseDirectory,
-        targetState,
-        resolvedTarget,
-        options.containerRuntimeHomeRoot,
-      )
-    : undefined;
+  const extensionHost = options.extensionHost ?? createBuiltInExtensionHost();
+  const containerRuntime = await extensionHost.prepareContainerRuntime(
+    baseDirectory,
+    targetState,
+    sessionId,
+    resolvedTarget,
+    options.containerRuntimeHomeRoot
+      ? { runtimeHomeRoot: options.containerRuntimeHomeRoot }
+      : undefined,
+  );
 
   return {
     root,
@@ -637,12 +642,7 @@ export function buildWorkspaceEnvironment(
     TEMP: runtime.temp,
     CLAUDE_CODE_TMPDIR: runtime.temp,
     KUBECONFIG: runtime.kubeconfig,
-    ...(runtime.containerRuntime
-      ? {
-          DOCKER_HOST: `unix://${runtime.containerRuntime.socket}`,
-          DOCKER_CONFIG: runtime.containerRuntime.dockerConfig,
-        }
-      : {}),
+    ...(runtime.containerRuntime?.capsule.environment ?? {}),
     // GIT_CONFIG_GLOBAL replaces the user's global file, but Git otherwise
     // still reads a platform system file. macOS puts osxkeychain there, which
     // would silently reintroduce a credential helper into the capsule.

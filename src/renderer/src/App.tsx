@@ -13,11 +13,13 @@ import type {
   Preferences,
   ThemePreference,
 } from "../../shared/preferences";
+import type { ExtensionInventoryEntry } from "../../shared/extensions";
 import { TerminalPane } from "./components/TerminalPane";
 import { CredentialSidebar } from "./components/CredentialSidebar";
 import { BrandMark } from "./components/BrandMark";
 import { PinnedMetadata } from "./components/PinnedMetadata";
 import { PreferencesDialog } from "./components/PreferencesDialog";
+import { ExtensionsDialog } from "./components/ExtensionsDialog";
 import { WorkspaceEditor } from "./components/WorkspaceEditor";
 
 type EditorRoute =
@@ -192,6 +194,11 @@ export function App() {
   const [credentialBusyId, setCredentialBusyId] = useState<string | null>(null);
   const [preferences, setPreferences] = useState<PreferencesState | null>(null);
   const [preferencesOpen, setPreferencesOpen] = useState(false);
+  const [extensionsOpen, setExtensionsOpen] = useState(false);
+  const [extensions, setExtensions] = useState<ExtensionInventoryEntry[] | null>(
+    null,
+  );
+  const [extensionsError, setExtensionsError] = useState<string | null>(null);
   const [readiness, setReadiness] = useState<TargetReadinessReport | null>(null);
   const [readinessError, setReadinessError] = useState<string | null>(null);
 
@@ -290,6 +297,19 @@ export function App() {
         ...update,
       }),
     );
+  }
+
+  async function openExtensions(): Promise<void> {
+    setExtensionsOpen(true);
+    setExtensions(null);
+    setExtensionsError(null);
+    try {
+      setExtensions(await window.opsCapsule.listExtensions());
+    } catch (reason) {
+      setExtensionsError(
+        reason instanceof Error ? reason.message : String(reason),
+      );
+    }
   }
 
   // Credential status is a file read, so refreshing is cheap. It is read on
@@ -481,6 +501,13 @@ export function App() {
           state={preferences}
         />
       ) : null}
+      {extensionsOpen ? (
+        <ExtensionsDialog
+          error={extensionsError}
+          extensions={extensions}
+          onClose={() => setExtensionsOpen(false)}
+        />
+      ) : null}
       <aside className="sidebar">
         <div className="brand">
           <div className="brand-mark">
@@ -523,6 +550,16 @@ export function App() {
           disabled={editor !== null}
           onAction={reauthenticate}
         />
+
+        <button
+          className="sidebar-global-button"
+          disabled={editor !== null}
+          onClick={() => void openExtensions()}
+          type="button"
+        >
+          <span aria-hidden="true">⬡</span>
+          Extensions
+        </button>
 
         <div className="sidebar-note">
           <span className="shield">◇</span>

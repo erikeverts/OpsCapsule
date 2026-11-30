@@ -10,7 +10,7 @@ metadata:
 
 compatibility:
   hostApi: opscapsule.dev/extension-host/v1alpha1
-  opscapsule: ">=0.5.0 <1.0.0"
+  opscapsule: ">=0.4.0 <1.0.0"
   platforms:
     - darwin-arm64
     - darwin-x64
@@ -21,11 +21,11 @@ execution:
 contributes:
   settings: []
   readinessChecks:
-    - id: colima-installed
-      label: Colima installed
+    - id: runtime-prerequisites
+      label: Isolated container runtime
       scope: target
-    - id: docker-cli-installed
-      label: Docker CLI installed
+    - id: runtime-boundary
+      label: Container network boundary
       scope: target
   actions:
     - id: reset-runtime

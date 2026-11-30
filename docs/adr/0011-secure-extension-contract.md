@@ -187,12 +187,12 @@ built-in extension and must check the permission id and activation scope on ever
 call. A generic "run anything" or "open any path" method is not an acceptable
 future extension to the API.
 
-### Execution and UI in this slice
+### Execution and UI in the contract slice
 
 The `v1alpha1` schema accepts only `execution.mode: built-in`. A built-in is
-compiled with OpsCapsule and registered by id. This lets the next slice put the
+compiled with OpsCapsule and registered by id. This let the follow-up put the
 existing Colima feature behind the contract without creating a third-party code
-loading path.
+loading path. That migration is described below.
 
 This slice does not discover, install, execute, or render an extension. In
 particular it does not:
@@ -207,6 +207,24 @@ External declarative bundles and isolated executable extensions require later
 ADRs. Rich UI, if introduced, must use a sandboxed renderer with no Node
 integration and a separate versioned message protocol. Settings and common
 status/task views should remain schema-driven wherever possible.
+
+### Built-in host implementation
+
+The follow-up implementation registers reviewed built-ins at compile time and
+moves Colima behind `opscapsule.dev/container-runtime/v1alpha1`. The core calls
+the service through the built-in host for readiness, runtime preparation,
+start, stop, reset, persistent-state checks, and lifecycle reporting. The
+existing workspace declaration remains compatible.
+
+The service returns capsule sockets and environment values as typed resources.
+The host rejects any resource whose permission id or environment name is not in
+the exact compiled manifest before the core constructs the sandbox. A
+read-only global inventory renders core-owned data; no extension HTML or
+JavaScript is rendered.
+
+This is trusted in-process application code, not third-party isolation. There
+is still no package discovery, dynamic import, install script, side loading, or
+external entry point.
 
 ### Package trust and updates
 

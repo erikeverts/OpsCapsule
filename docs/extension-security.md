@@ -1,9 +1,9 @@
 # Extension security model
 
 This document is the threat model for the extension contract in
-[ADR 0011](adr/0011-secure-extension-contract.md). The current implementation is
-a schema and type contract only. OpsCapsule does not yet discover or execute
-extension packages.
+[ADR 0011](adr/0011-secure-extension-contract.md). The current implementation
+has a compile-time host for trusted built-ins and a Colima target service.
+OpsCapsule does not discover or execute external extension packages.
 
 ## Security objective
 
@@ -50,9 +50,11 @@ integrity, not safety.
 **Threat:** a package entry point imported into the main process can read the
 user's files, credentials, application state, and every active capsule.
 
-**Controls:** `v1alpha1` accepts only `execution.mode: built-in`; no JavaScript
-entry point exists. A future executable extension runs out of process under an
-OS sandbox. A future UI runs in an isolated renderer without Node integration.
+**Controls:** `v1alpha1` accepts only `execution.mode: built-in`; no external
+JavaScript entry point exists. Registered built-ins are reviewed application
+code. A future executable extension runs out of process under an OS sandbox. A
+future custom UI runs in an isolated renderer without Node integration; the
+current inventory is rendered entirely by the core application.
 
 ### Permission laundering
 
@@ -63,7 +65,9 @@ permission list.
 **Controls:** parsing, package trust, enablement, permission grant, and activation
 are distinct states. Every sensitive broker call identifies a permission id and
 activation scope. The host checks both on every call. There is no generic
-filesystem or command escape hatch.
+filesystem or command escape hatch. The current trusted built-in has no
+external caller: its compiled manifest is review inventory, while returned
+capsule sockets and environment names are enforced by the host.
 
 ### Cross-target confused deputy
 
@@ -85,7 +89,9 @@ home directory directly.
 extraction must reject traversal, special files, and unsafe symlinks. Manifests
 cannot request arbitrary host paths. Target-directory access is resolved and
 canonicalized by the existing core and cannot exceed each directory's declared
-access. State is returned as a scoped handle, not an extension-chosen path.
+access. The current trusted Colima built-in retains its compatibility state
+layout. Before external execution is introduced, extension state must be
+returned as a scoped handle rather than an extension-chosen path.
 
 ### Command and argument injection
 
@@ -95,7 +101,9 @@ uses an allowed executable with dangerous unreviewed arguments.
 **Controls:** manifests declare command names, not paths or shell expressions.
 The core resolves executables. Each command broker defines its accepted argument
 shape, environment, working-directory choices, timeout, and output limits. No
-broker uses a shell to join arguments.
+broker uses a shell to join arguments. The current Colima built-in is reviewed
+application code and still uses its existing bounded `execFile` runner; command
+permissions are not an OS sandbox for built-ins.
 
 ### Network pivot and metadata access
 
@@ -125,10 +133,11 @@ acceptable implementation.
 **Threat:** a plugin exposes a shared Docker or agent socket whose authority is
 larger than the target filesystem grant.
 
-**Controls:** a socket permission contains a logical id, never a path. The core
-chooses an exact target/session-owned path and decides whether the service behind
-it has acceptable authority. Wildcard and shared-daemon socket grants remain
-forbidden.
+**Controls:** a socket permission contains a logical id, never a path. The
+built-in host rejects returned sockets that do not match a declared permission,
+and bundled Colima deterministically creates a target-owned path. A future
+untrusted provider must receive a core-owned path or scoped handle rather than
+choosing one. Wildcard and shared-daemon socket grants remain forbidden.
 
 ### UI spoofing and unsafe actions
 
