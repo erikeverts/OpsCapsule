@@ -7,6 +7,7 @@ import {
   extensionHostContextSchema,
   parseExtensionManifest,
 } from "../src/shared/extensions.js";
+import { COLIMA_EXTENSION_MANIFEST } from "../src/main/extensions/colima.js";
 
 function manifest(): Record<string, unknown> {
   return {
@@ -102,8 +103,8 @@ describe("extension manifest contract", () => {
       "utf8",
     );
 
-    expect(parseExtensionManifest(parse(yaml)).metadata.id).toBe(
-      "dev.opscapsule.colima",
+    expect(parseExtensionManifest(parse(yaml))).toEqual(
+      parseExtensionManifest(COLIMA_EXTENSION_MANIFEST),
     );
   });
 

@@ -13,6 +13,7 @@ import {
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { homedir } from "node:os";
 import type { RuntimePaths } from "../../shared/contracts.js";
+import type { ContainerRuntimePreparation } from "../extensions/host.js";
 import { resolveExecutable } from "../runtime-adapters/readiness.js";
 import type { ResolvedWorkspaceTarget } from "../workspace-registry.js";
 
@@ -206,7 +207,7 @@ export async function createColimaRuntimePaths(
   targetState: string,
   resolvedTarget: ResolvedWorkspaceTarget,
   runtimeRoot?: string,
-): Promise<NonNullable<RuntimePaths["containerRuntime"]>> {
+): Promise<ContainerRuntimePreparation> {
   const stateDirectory = join(
     baseDirectory,
     "state",
@@ -221,27 +222,21 @@ export async function createColimaRuntimePaths(
   await mkdir(dockerConfig, { recursive: true, mode: 0o700 });
   return {
     provider: "colima",
-    profile: PROFILE,
     stateDirectory,
-    colimaHome,
-    socket: join(colimaHome, PROFILE, "docker.sock"),
-    dockerConfig,
+    capsule: {
+      sockets: [
+        {
+          permissionId: "docker-socket",
+          path: join(colimaHome, PROFILE, "docker.sock"),
+        },
+      ],
+      environment: {
+        DOCKER_HOST: `unix://${join(colimaHome, PROFILE, "docker.sock")}`,
+        DOCKER_CONFIG: dockerConfig,
+      },
+    },
+    providerState: { profile: PROFILE, colimaHome, dockerConfig },
   };
-}
-
-export async function createTargetColimaRuntimePaths(
-  baseDirectory: string,
-  resolvedTarget: ResolvedWorkspaceTarget,
-): Promise<NonNullable<RuntimePaths["containerRuntime"]>> {
-  const targetState = join(
-    baseDirectory,
-    "state",
-    "workspaces",
-    resolvedTarget.workspace.manifest.metadata.id,
-    "targets",
-    resolvedTarget.target.id,
-  );
-  return createColimaRuntimePaths(baseDirectory, targetState, resolvedTarget);
 }
 
 export type ExecutableResolver = (
@@ -317,16 +312,30 @@ export async function checkColimaPrerequisites(
   return { colima, docker };
 }
 
+function colimaRuntimeState(
+  paths: NonNullable<RuntimePaths["containerRuntime"]>,
+): { profile: string; colimaHome: string; dockerConfig: string; socket: string } {
+  const { profile, colimaHome, dockerConfig } = paths.providerState;
+  const socket = paths.capsule.sockets.find(
+    ({ permissionId }) => permissionId === "docker-socket",
+  )?.path;
+  if (!profile || !colimaHome || !dockerConfig || !socket) {
+    throw new Error("The Colima extension returned incomplete runtime state");
+  }
+  return { profile, colimaHome, dockerConfig, socket };
+}
+
 function colimaEnvironment(
   paths: NonNullable<RuntimePaths["containerRuntime"]>,
 ): NodeJS.ProcessEnv {
+  const { profile, colimaHome, dockerConfig } = colimaRuntimeState(paths);
   return {
     ...process.env,
-    COLIMA_HOME: paths.colimaHome,
-    COLIMA_PROFILE: paths.profile,
-    COLIMA_CACHE_HOME: join(paths.colimaHome, "cache"),
-    LIMA_HOME: join(paths.colimaHome, "_lima"),
-    DOCKER_CONFIG: paths.dockerConfig,
+    COLIMA_HOME: colimaHome,
+    COLIMA_PROFILE: profile,
+    COLIMA_CACHE_HOME: join(colimaHome, "cache"),
+    LIMA_HOME: join(colimaHome, "_lima"),
+    DOCKER_CONFIG: dockerConfig,
   };
 }
 
@@ -370,26 +379,24 @@ export class ColimaContainerRuntime {
   ) {}
 
   async start(
-    runtime: RuntimePaths,
+    paths: NonNullable<RuntimePaths["containerRuntime"]>,
     resolvedTarget: ResolvedWorkspaceTarget,
   ): Promise<void> {
-    if (!runtime.containerRuntime) {
-      return;
-    }
+    const state = colimaRuntimeState(paths);
     const tools = await checkColimaPrerequisites(
       resolvedTarget,
       this.resolve,
       this.platform,
     );
-    const environment = colimaEnvironment(runtime.containerRuntime);
+    const environment = colimaEnvironment(paths);
     try {
-      await access(runtime.containerRuntime.socket);
+      await access(state.socket);
       // A previous application crash can leave the VM alive. Restart it so
       // changed directory grants or resource limits cannot be ignored by
       // Colima's "already running" fast path.
       await this.execute(
         tools.colima,
-        ["stop", runtime.containerRuntime.profile, "--force"],
+        ["stop", state.profile, "--force"],
         { env: environment, timeout: 2 * 60 * 1000 },
       );
     } catch (error) {
@@ -401,12 +408,12 @@ export class ColimaContainerRuntime {
       env: environment,
       timeout: START_TIMEOUT_MS,
     });
-    await access(runtime.containerRuntime.socket);
+    await access(state.socket);
     await this.execute(
       tools.docker,
       [
         "--host",
-        `unix://${runtime.containerRuntime.socket}`,
+        `unix://${state.socket}`,
         "version",
         "--format",
         "{{.Server.Version}}",
@@ -415,18 +422,15 @@ export class ColimaContainerRuntime {
     );
   }
 
-  async stop(runtime: RuntimePaths): Promise<void> {
-    const paths = runtime.containerRuntime;
-    if (!paths) {
-      return;
-    }
+  async stop(paths: NonNullable<RuntimePaths["containerRuntime"]>): Promise<void> {
+    const state = colimaRuntimeState(paths);
     try {
       const colima = await this.resolve(
         "colima",
         { PATH: process.env.PATH ?? "" },
         dirname(paths.stateDirectory),
       );
-      await this.execute(colima, ["stop", paths.profile, "--force"], {
+      await this.execute(colima, ["stop", state.profile, "--force"], {
         env: colimaEnvironment(paths),
         timeout: 2 * 60 * 1000,
       });
@@ -440,6 +444,7 @@ export class ColimaContainerRuntime {
     paths: NonNullable<RuntimePaths["containerRuntime"]>,
     resolvedTarget: ResolvedWorkspaceTarget,
   ): Promise<void> {
+    const state = colimaRuntimeState(paths);
     if (await this.hasPersistentData(paths)) {
       if (this.platform !== "darwin") {
         throw new Error("The Colima container runtime can only be reset on macOS");
@@ -455,19 +460,20 @@ export class ColimaContainerRuntime {
       });
       await this.execute(
         colima,
-        ["delete", paths.profile, "--data", "--force"],
+        ["delete", state.profile, "--data", "--force"],
         { env: colimaEnvironment(paths), timeout: 5 * 60 * 1000 },
       );
     }
-    await rm(paths.dockerConfig, { recursive: true, force: true });
-    await mkdir(paths.dockerConfig, { recursive: true, mode: 0o700 });
+    await rm(state.dockerConfig, { recursive: true, force: true });
+    await mkdir(state.dockerConfig, { recursive: true, mode: 0o700 });
   }
 
   async hasPersistentData(
     paths: NonNullable<RuntimePaths["containerRuntime"]>,
   ): Promise<boolean> {
+    const state = colimaRuntimeState(paths);
     try {
-      await lstat(join(paths.colimaHome, paths.profile));
+      await lstat(join(state.colimaHome, state.profile));
       return true;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") {

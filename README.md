@@ -136,5 +136,6 @@ VMs and the decision not to expose a shared host daemon are documented in
 The versioned contribution, permission, and lifecycle boundary for optional
 capabilities is described in [extensions](docs/extensions.md),
 [ADR 0011](docs/adr/0011-secure-extension-contract.md), and the
-[extension threat model](docs/extension-security.md). This is currently a
-contract only; OpsCapsule does not load third-party extension code.
+[extension threat model](docs/extension-security.md). The bundled Colima
+runtime now uses that host boundary; OpsCapsule still does not load third-party
+extension code.

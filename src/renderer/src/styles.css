@@ -1098,6 +1098,37 @@ a {
   opacity: 0.4;
 }
 
+.sidebar-global-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: calc(100% - 8px);
+  margin: 12px 4px;
+  padding: 9px 10px;
+  border: 1px solid var(--surface-3);
+  border-radius: 8px;
+  color: var(--surface-8);
+  background: var(--surface-1);
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.sidebar-global-button:hover:not(:disabled) {
+  color: var(--accent-6);
+  border-color: var(--accent-3);
+}
+
+.sidebar-global-button span {
+  color: var(--accent-5);
+  font-size: 15px;
+}
+
+.sidebar-global-button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
 .workspace-area.studio-active {
   display: block;
   overflow: hidden;
@@ -1867,4 +1898,207 @@ input:disabled:not([type="checkbox"]):not([type="radio"]) {
   margin: 2px 0 0;
   font-size: 18px;
   font-weight: 500;
+}
+
+.extensions-dialog {
+  width: min(760px, calc(100vw - 80px));
+}
+
+.extensions-intro {
+  margin: -3px 0 16px;
+}
+
+.extensions-loading,
+.dialog-error {
+  padding: 16px;
+  border: 1px solid var(--surface-3);
+  border-radius: 8px;
+  color: var(--surface-7);
+  background: var(--surface-2);
+  font-size: 11px;
+}
+
+.dialog-error {
+  color: var(--danger-6);
+  border-color: var(--danger-2);
+  background: var(--danger-1);
+}
+
+.extension-card {
+  padding: 16px;
+  border: 1px solid var(--surface-3);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.extension-card > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.extension-card h3,
+.extension-card h4 {
+  margin: 0;
+}
+
+.extension-card h3 {
+  color: var(--surface-9);
+  font-size: 14px;
+}
+
+.extension-card header code {
+  color: var(--surface-6);
+  font-size: 9px;
+}
+
+.extension-card > p {
+  margin: 10px 0 14px;
+  color: var(--surface-7);
+  font-size: 11px;
+}
+
+.extension-badges {
+  display: flex;
+  gap: 6px;
+}
+
+.extension-badges span {
+  padding: 3px 7px;
+  border: 1px solid var(--surface-4);
+  border-radius: 999px;
+  color: var(--surface-7);
+  font-size: 8px;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.extension-badges .phase-active {
+  color: var(--success-1);
+  border-color: var(--success-2);
+}
+
+.extension-badges .phase-failed {
+  color: var(--danger-6);
+  border-color: var(--danger-2);
+}
+
+.extension-metadata {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1px;
+  overflow: hidden;
+  margin: 0;
+  border: 1px solid var(--surface-3);
+  border-radius: 7px;
+  background: var(--surface-3);
+}
+
+.extension-metadata div {
+  padding: 9px;
+  background: var(--surface-1);
+}
+
+.extension-metadata dt {
+  color: var(--surface-5);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.extension-metadata dd {
+  margin: 3px 0 0;
+  color: var(--surface-8);
+  font-size: 10px;
+}
+
+.extension-section {
+  margin-top: 14px;
+}
+
+.extension-section h4 {
+  margin-bottom: 7px;
+  color: var(--surface-6);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.extension-contributions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.extension-contributions > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 7px;
+  border: 1px solid var(--surface-3);
+  border-radius: 6px;
+  color: var(--surface-8);
+  background: var(--surface-1);
+  font-size: 9px;
+}
+
+.extension-contributions small {
+  color: var(--accent-5);
+  font-size: 7px;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.extension-permissions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.extension-permissions div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px;
+  border-left: 2px solid var(--surface-4);
+  color: var(--surface-6);
+  font-size: 9px;
+}
+
+.extension-permissions strong {
+  color: var(--surface-8);
+}
+
+.extension-targets {
+  overflow: hidden;
+  border: 1px solid var(--surface-3);
+  border-radius: 7px;
+}
+
+.extension-targets > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 9px;
+  color: var(--surface-6);
+  background: var(--surface-1);
+  font-size: 9px;
+}
+
+.extension-targets > div + div {
+  border-top: 1px solid var(--surface-3);
+}
+
+.extension-targets span:first-child {
+  display: flex;
+  gap: 5px;
+}
+
+.extension-targets strong {
+  color: var(--surface-8);
 }
