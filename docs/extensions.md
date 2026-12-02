@@ -136,10 +136,18 @@ credential, socket, renderer, or Electron operation. New authority classes
 require an explicit core change and security review; arbitrary plugins do not
 get to invent them.
 
-## Built-in inventory
+## Extension settings
 
-The global **Extensions** view is read-only in this slice. It shows bundled
-metadata, lifecycle state, declared contributions and permissions, configured
-targets, and the most recently observed readiness for those targets. It does
-not imply third-party package isolation and offers no install, uninstall, or
-side-load action.
+Open **Settings → Extensions** to enable or disable a bundled extension for this
+installation. Use **Configure** or select the enabled extension in the settings
+sidebar to see its permissions, contributions and configured targets. **Edit
+target settings** opens that target in Workspace Studio. Colima CPU, memory
+and disk settings belong to individual targets.
+
+Disabling an extension preserves its target configuration and persistent data.
+Running capsules continue until stopped. A target that requires the disabled
+extension reports a readiness failure and can launch again when the extension
+is enabled or the requirement is removed from the target.
+
+Extensions currently ship with OpsCapsule. Installing and uninstalling
+third-party packages is outside the current host contract.

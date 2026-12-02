@@ -46,6 +46,38 @@ describe("workspace registry", () => {
     });
   });
 
+  it("edits and deletes only the named workspace declaration and its assignments", async () => {
+    const registry = new WorkspaceRegistry(await temporaryRoot());
+    await registry.initialize();
+    for (const id of ["atlas", "borealis"]) {
+      const {manifest, revision} = await registry.document(id);
+      manifest.credentials.push({id:"shared", name:"Original", kind:"provider-oauth", scope:"user"});
+      manifest.inferenceCredential = "shared";
+      await registry.save(id, revision, manifest);
+    }
+    const original = await registry.document("atlas");
+    await registry.changeUserCredential("atlas", original.revision, "shared", {name:"Renamed"});
+    const renamed = await registry.document("atlas");
+    expect(renamed.manifest.credentials.find(r=>r.id==="shared")?.name).toBe("Renamed");
+    await expect(registry.changeUserCredential("atlas", original.revision, "shared", null)).rejects.toThrow("changed on disk");
+    await registry.changeUserCredential("atlas", renamed.revision, "shared", {kind:"aws-profile",sourceProfile:"demo",name:"New source"});
+    const updated = await registry.document("atlas");
+    const id = updated.manifest.inferenceCredential!;
+    expect(id).not.toBe("shared");
+    await registry.changeUserCredential("atlas", updated.revision, id, null);
+    const removed = await registry.document("atlas");
+    expect(removed.manifest.inferenceCredential).toBeUndefined();
+    expect(removed.manifest.credentials.some(r=>r.id===id)).toBe(false);
+    const other = await registry.document("borealis");
+    expect(other.manifest.inferenceCredential).toBe("shared");
+    expect(other.manifest.credentials.find(r=>r.id==="shared")?.name).toBe("Original");
+    delete other.manifest.inferenceCredential;
+    other.manifest.targets[0]!.operationalCredential = "shared";
+    const saved = await registry.save("borealis",other.revision,other.manifest);
+    await registry.changeUserCredential("borealis",saved.revision,"shared",null);
+    expect((await registry.document("borealis")).manifest.targets[0]!.operationalCredential).toBeUndefined();
+  });
+
   it("reports invalid manifests without hiding valid ones", async () => {
     const root = await temporaryRoot();
     const registry = new WorkspaceRegistry(root);

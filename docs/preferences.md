@@ -5,12 +5,31 @@ engagement, so they live outside every workspace and are never written to a
 manifest. They are stored in `preferences.json` beside the application's other
 private state.
 
-Open them where the platform puts settings:
+Select **Settings** in the top navigation. **General** controls appearance,
+**Credentials** creates and lists reusable identities, **Extensions** manages bundled
+extensions, and **Version control** controls the default Git identity policy.
+The native application menu also opens Settings.
+
+In **Settings → Credentials**, choose **Add credential**, name the identity,
+and select a host AWS profile or an existing agent provider login. You can
+save a definition before creating a workspace. In **Workspace Studio →
+Credentials**, choose **Use a reusable credential** to add the reference to
+that workspace. Save the workspace to authenticate and assign the identity.
+Each credential has one expandable row with a workspace count. Expand it
+to see the reusable definition, workspace copies and their inference or
+target assignments. Use **Edit** beside a reusable definition to change its name, source, or
+model for future workspace selections. Changing the source gives it a new
+broker identity. **Delete → Confirm delete** removes the saved definition
+from Settings. Existing workspace copies and sign-ins stay with their
+original identities. In the expanded row, each workspace copy
+has its own **Edit** and **Delete** actions. The delete confirmation lists
+any inference or target assignments it clears in that workspace. Select the
+workspace name to open its credentials in Workspace Studio.
 
 | Platform | Location |
 | --- | --- |
-| macOS | OpsCapsule → Preferences…, or ⌘, |
-| Linux and Windows | File → Preferences, or Ctrl+, |
+| macOS | OpsCapsule → Settings…, or ⌘, |
+| Linux and Windows | File → Settings, or Ctrl+, |
 
 A damaged or outdated preferences file falls back to the defaults rather than
 failing. A theme reverting is an acceptable outcome; refusing to start a

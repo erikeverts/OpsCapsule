@@ -1,8 +1,11 @@
 import { z } from "zod";
-import type { CredentialReference, CredentialStatus } from "./credentials.js";
+import { credentialEditSchema, type CredentialEdit, type CredentialReference, type CredentialStatus, type NewCredentialDefinition, type WorkspaceCredentialDeclaration } from "./credentials.js";
 import type { MetadataEntry } from "./metadata.js";
 import type { Preferences, ResolvedTheme } from "./preferences.js";
-import type { ExtensionInventoryEntry } from "./extensions.js";
+import { extensionIdentifierSchema, type ExtensionInventoryEntry } from "./extensions.js";
+
+export const extensionToggleInput = z.object({ id: extensionIdentifierSchema, enabled: z.boolean() }).strict();
+export type InstalledExtension = ExtensionInventoryEntry & { enabled: boolean };
 
 /** Preferences plus what the theme currently resolves to. */
 export interface PreferencesState {
@@ -334,6 +337,11 @@ export const resetContainerRuntimeInput = z.object({
   targetId: z.string().min(1),
 });
 
+export const changeWorkspaceCredentialInput = z.object({
+  workspaceId: z.string().min(1), revision: z.string().min(1), referenceId: z.string().min(1),
+  edit: credentialEditSchema.nullable(),
+}).strict();
+
 export const credentialStatusInput = z.object({
   workspaceId: z.string().min(1),
 });
@@ -374,7 +382,8 @@ export const credentialForgetInput = z.object({
 
 export interface OpsCapsuleApi {
   /** Bundled extensions and the targets on which they are configured. */
-  listExtensions(): Promise<ExtensionInventoryEntry[]>;
+  listExtensions(): Promise<InstalledExtension[]>;
+  setExtensionEnabled(id: string, enabled: boolean): Promise<void>;
   listWorkspaces(): Promise<WorkspaceCatalog>;
   getWorkspace(workspaceId: string): Promise<WorkspaceDocument>;
   createWorkspace(manifest: WorkspaceManifest): Promise<WorkspaceDocument>;
@@ -427,6 +436,11 @@ export interface OpsCapsuleApi {
    * new workspace can reuse an identity rather than redeclaring it by hand.
    */
   sharedCredentials(): Promise<CredentialReference[]>;
+  createCredentialDefinition(input: NewCredentialDefinition): Promise<CredentialReference>;
+  credentialSettings(): Promise<{definitions: CredentialReference[]; declarations: WorkspaceCredentialDeclaration[]}>;
+  changeWorkspaceCredential(input: z.infer<typeof changeWorkspaceCredentialInput>): Promise<void>;
+  updateCredentialDefinition(expected: CredentialReference, input: CredentialEdit): Promise<CredentialReference>;
+  deleteCredentialDefinition(expected: CredentialReference): Promise<void>;
   /**
    * Runs the provider's interactive sign-in in the main process. Used by
    * AWS profiles, whose credentials are never stored by OpsCapsule.

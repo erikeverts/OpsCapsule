@@ -14,11 +14,13 @@ import {
 } from "electron";
 import {
   choosePathInput,
+  extensionToggleInput,
   createWorkspaceInput,
   credentialAuthenticateInput,
   credentialForgetInput,
   credentialImportInput,
   credentialOverviewInput,
+  changeWorkspaceCredentialInput,
   credentialStatusInput,
   openExternalInput,
   resetContainerRuntimeInput,
@@ -49,12 +51,14 @@ import { createBrokerToken } from "./credentials/helper.js";
 import { createCredentialIssuer } from "./credentials/issuer.js";
 import { createSecretEncryptor } from "./credentials/encryptor.js";
 import { CredentialStore, scopeContext } from "./credentials/store.js";
+import { CredentialDefinitions } from "./credentials/definitions.js";
 import { readAgentLogin } from "./credentials/agent-logins.js";
 import { ssoLogin } from "./credentials/aws-profile.js";
 import {
   assertUsableSecret,
   credentialOverview,
   credentialStatuses,
+  credentialStatus,
   sharedCredentialReferences,
   readSecretFromFile,
   requireReference,
@@ -72,6 +76,7 @@ import { checkTargetReadiness } from "./target-readiness.js";
 import { WorkspaceRegistry } from "./workspace-registry.js";
 import {
   discoverLocalResources,
+  discoverAwsProfiles,
   inspectAgentConfigurationFile,
   inspectDirectory,
 } from "./local-resources.js";
@@ -84,6 +89,7 @@ import {
 import { initializeHostToolEnvironment } from "./host-tools.js";
 import { resolveHostGitConfigInheritance } from "../shared/git-config.js";
 import { createBuiltInExtensionHost } from "./extensions/built-ins.js";
+import { ExtensionAvailability } from "./extensions/availability.js";
 
 app.setName("OpsCapsule");
 protocol.registerSchemesAsPrivileged([
@@ -133,6 +139,15 @@ function registerRendererProtocol(): void {
 }
 
 function registerIpcHandlers(): void {
+  const availability = new ExtensionAvailability(join(app.getPath("userData"), "extensions", "availability"));
+  const extensionEnabled = (id: string) => availability.enabled(id);
+  ipcMain.handle(IPC.setExtensionEnabled, async (_event, input: unknown) => {
+    const { id, enabled } = extensionToggleInput.parse(input);
+    if (!extensionHost.inventory([]).some(entry => entry.id === id)) {
+      throw new Error("Unknown bundled extension");
+    }
+    await availability.setEnabled(id, enabled);
+  });
   ipcMain.handle(IPC.listExtensions, async () => {
     const { workspaces } = await workspaceRegistry.catalog();
     const targets = await Promise.all(
@@ -142,7 +157,9 @@ function registerIpcHandlers(): void {
         ),
       ),
     );
-    return extensionHost.inventory(targets);
+    return Promise.all(extensionHost.inventory(targets).map(async entry => ({
+      ...entry, enabled: await extensionEnabled(entry.id),
+    })));
   });
 
   ipcMain.handle(IPC.listWorkspaces, () => workspaceRegistry.catalog());
@@ -323,6 +340,7 @@ function registerIpcHandlers(): void {
       {
         inheritHostGitConfig,
         extensionHost,
+        extensionEnabled,
       },
     );
   });
@@ -342,12 +360,43 @@ function registerIpcHandlers(): void {
     return credentialOverview(credentialStoreFor(), manifests, selected);
   });
 
+  const definitions = new CredentialDefinitions(join(app.getPath("userData"), "credentials", "definitions"));
+  ipcMain.handle(IPC.createCredentialDefinition, (_event, input: unknown) => definitions.create(input));
+  ipcMain.handle(IPC.credentialSettings, async () => {
+    const [saved, workspaces, profiles] = await Promise.all([
+      definitions.list(), workspaceRegistry.manifestsWithRevision(), discoverAwsProfiles().catch(() => []),
+    ]);
+    const knownProfiles = new Set(profiles.map(profile => profile.name));
+    const store = credentialStoreFor();
+    const declarations = await Promise.all(workspaces.flatMap(({manifest, revision}) =>
+      manifest.credentials.filter(reference => reference.scope === "user").map(async reference => ({
+        workspaceId: manifest.metadata.id, workspaceName: manifest.metadata.name, revision, reference,
+        status: (await credentialStatus(store, manifest, reference, knownProfiles)).detail,
+        assignments: [
+          ...(manifest.inferenceCredential === reference.id ? ["workspace inference"] : []),
+          ...manifest.targets.filter(target => target.operationalCredential === reference.id).map(target => target.name),
+        ],
+      }))
+    ));
+    return {definitions: saved, declarations};
+  });
+  ipcMain.handle(IPC.changeWorkspaceCredential, (_event, input: unknown) => {
+    const {workspaceId, revision, referenceId, edit} = changeWorkspaceCredentialInput.parse(input);
+    if (terminalManager.hasActiveWorkspace(workspaceId)) throw new Error("Stop this workspace’s capsules before changing its credentials.");
+    return workspaceRegistry.changeUserCredential(workspaceId, revision, referenceId, edit);
+  });
+  ipcMain.handle(IPC.updateCredentialDefinition, (_event, expected: unknown, input: unknown) => definitions.update(expected, input));
+  ipcMain.handle(IPC.deleteCredentialDefinition, (_event, expected: unknown) => definitions.delete(expected));
   ipcMain.handle(IPC.credentialShared, async () => {
     const { workspaces } = await workspaceRegistry.catalog();
     const manifests = await Promise.all(
       workspaces.map(async ({ id }) => (await workspaceRegistry.document(id)).manifest),
     );
-    return sharedCredentialReferences(manifests);
+    const reusable = new Map((await definitions.list()).map(reference => [reference.id, reference]));
+    for (const reference of sharedCredentialReferences(manifests)) {
+      if (!reusable.has(reference.id)) reusable.set(reference.id, reference);
+    }
+    return [...reusable.values()];
   });
 
   ipcMain.handle(IPC.credentialImport, async (_event, input: unknown) => {
@@ -422,6 +471,7 @@ function registerIpcHandlers(): void {
       workspaceId,
       targetId,
     );
+    await extensionHost.assertTargetEnabled(resolvedTarget, extensionEnabled);
     const sessionId = terminalManager.createSessionId();
     const credentialStore = new CredentialStore(
       app.getPath("userData"),
