@@ -35,14 +35,6 @@ const sectionIcons = {
       <path d="m13 6 4-4 5 5-4 4z" />
     </>
   ),
-  "Version control": (
-    <>
-      <path d="M6 8v8m0 1c7 0 12-3 12-9" />
-      <circle cx="6" cy="5" r="2.5" />
-      <circle cx="6" cy="19" r="2.5" />
-      <circle cx="18" cy="5" r="2.5" />
-    </>
-  ),
 };
 
 const extensionIcon = (
@@ -485,15 +477,11 @@ export function ApplicationSettings(props: SettingsProps) {
             {error || props.error}
           </p>
         )}
-        {(section === "General" || section === "Version control") &&
+        {section === "General" &&
           (props.preferences ? (
             <PreferenceSection
-              section={section}
               state={props.preferences}
               onThemeChange={(theme) => void props.onPreferences({ theme })}
-              onGitConfigInheritanceChange={(inheritHostGitConfig) =>
-                void props.onPreferences({ inheritHostGitConfig })
-              }
             />
           ) : (
             !props.error && <p>Loading preferences…</p>
@@ -519,6 +507,9 @@ export function ApplicationSettings(props: SettingsProps) {
                         : "Disabled"
                       : "Unavailable on this platform"}
                   </small>
+                  {!entry.enabled && entry.requiresGrant && (
+                    <small>{entry.permissions.host.join(" · ")}</small>
+                  )}
                 </div>
                 <div className="settings-actions">
                   {entry.enabled && entry.compatible && (
@@ -536,7 +527,7 @@ export function ApplicationSettings(props: SettingsProps) {
                     disabled={saving || !entry.compatible}
                     onClick={() => void toggle(entry)}
                   >
-                    {entry.enabled ? "Disable" : "Enable"}
+                    {entry.enabled ? "Disable" : entry.requiresGrant ? "Allow and enable" : "Enable"}
                   </button>
                 </div>
               </div>
@@ -546,6 +537,8 @@ export function ApplicationSettings(props: SettingsProps) {
         {selected && (
           <ExtensionDetails
             extension={selected}
+            preferences={props.preferences?.preferences}
+            onPreferences={props.onPreferences}
             onEditWorkspace={props.onEditWorkspace}
             canEditWorkspace={props.canEditWorkspace}
           />

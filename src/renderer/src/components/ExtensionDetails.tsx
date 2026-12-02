@@ -1,3 +1,4 @@
+import type { Preferences } from "../../../shared/preferences";
 import type { ExtensionInventoryEntry } from "../../../shared/extensions";
 
 function contributionLabel(
@@ -23,11 +24,15 @@ function contributionLabel(
 
 export function ExtensionDetails({
   extension,
+  preferences,
+  onPreferences,
   onEditWorkspace,
   canEditWorkspace,
 }: {
   canEditWorkspace: (workspaceId: string) => boolean;
   extension: ExtensionInventoryEntry;
+  preferences?: Preferences;
+  onPreferences: (update: Partial<Preferences>) => Promise<void>;
   onEditWorkspace: (workspaceId: string, targetId: string) => void;
 }) {
   return (
@@ -44,6 +49,20 @@ export function ExtensionDetails({
         </div>
       </header>
       <p>{extension.description}</p>
+      {extension.contributions.map(({ id, control, label }) => control && (
+        <label key={id} className="checkbox-field">
+          <input
+            type="checkbox"
+            disabled={!preferences}
+            checked={preferences?.[control.preference] ?? false}
+            onChange={(event) => void onPreferences({ [control.preference]: event.target.checked })}
+          />
+          <span>
+            {label}
+            <span className="field-hint">{control.description}</span>
+          </span>
+        </label>
+      ))}
       <dl className="extension-metadata">
         <div>
           <dt>Version</dt>

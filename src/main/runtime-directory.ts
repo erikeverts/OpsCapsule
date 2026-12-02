@@ -46,13 +46,10 @@ import {
 import type { ResolvedWorkspaceTarget } from "./workspace-registry.js";
 import { resolveConfiguredPath } from "./workspace-registry.js";
 import {
-  inspectHostGitConfiguration,
-  resolveHostGitExecutable,
   writeGitExecutableShim,
-  writeHostGitConfiguration,
   type HostGitExecutableResolver,
-  type HostGitConfigurationInspector,
 } from "./git-config.js";
+import type { GitIdentitySession } from "./extensions/git-identity.js";
 import { createBuiltInExtensionHost } from "./extensions/built-ins.js";
 import type { BuiltInExtensionHost } from "./extensions/host.js";
 
@@ -356,8 +353,7 @@ async function writeShellConfiguration(
 }
 
 export interface WorkspaceRuntimeOptions {
-  readonly inheritHostGitConfig?: boolean;
-  readonly inspectHostGitConfiguration?: HostGitConfigurationInspector;
+  readonly gitIdentity?: GitIdentitySession;
   readonly resolveHostGitExecutable?: HostGitExecutableResolver;
   /** Test/embedding override; production uses ~/.opscapsule/cr. */
   readonly containerRuntimeHomeRoot?: string;
@@ -488,28 +484,12 @@ export async function createWorkspaceRuntime(
     ),
   ]);
 
-  let gitConfig: string | undefined;
-  let gitExecutable: string | undefined;
-  if (options.inheritHostGitConfig) {
+  const preparedGit = await options.gitIdentity?.prepare(root);
+  const gitConfig = preparedGit?.gitConfig;
+  let gitExecutable = preparedGit?.gitExecutable;
+  if (!gitExecutable && options.resolveHostGitExecutable) {
     try {
-      const inspect =
-        options.inspectHostGitConfiguration ?? inspectHostGitConfiguration;
-      const configuration = await inspect(resolvedTarget.directories);
-      gitExecutable = configuration.executable;
-      gitConfig = await writeHostGitConfiguration(root, configuration);
-    } catch {
-      // Git identity is a readiness warning rather than a launch condition.
-      // The host may have changed between readiness and launch, so preserve
-      // that policy here instead of turning the warning into a hidden block.
-    }
-  }
-  // The production caller always supplies the resolved inheritance boolean.
-  // Undefined preserves library/test callers that do not expect host lookup.
-  if (options.inheritHostGitConfig !== undefined && !gitExecutable) {
-    try {
-      const resolveGit =
-        options.resolveHostGitExecutable ?? resolveHostGitExecutable;
-      gitExecutable = await resolveGit();
+      gitExecutable = await options.resolveHostGitExecutable();
     } catch {
       // Readiness already reports unavailable Git. A capsule remains useful
       // for non-Git work, so failure to prepare this convenience is nonfatal.

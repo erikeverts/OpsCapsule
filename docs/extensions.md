@@ -86,9 +86,10 @@ permissions:
 
 A parsed request is not an approval. The built-in host binds each activation to
 an exact extension version, canonical manifest digest, and activation scope.
-For the current compile-time built-ins, the reviewed compiled manifest is also
-the exact grant. Persisted user grants are required before external packages or
-optional built-ins can be enabled.
+Colima and Scratchpad use their reviewed bundled permissions. Git identity
+uses a persisted application grant for the effective Git author name and email.
+A missing, invalid, or outdated grant skips its readiness and session setup.
+Changing its version or manifest requires enabling it again.
 
 The manifest cannot contain arbitrary filesystem or socket paths, command-line
 shell expressions, environment values, or credentials. Permission vocabulary is
@@ -152,6 +153,20 @@ mounts or agent context. Each target saves its tab order and selection locally.
 On restore, only views available to the new capsule can open. Closing a tab
 preserves the note, and deleting the
 workspace removes it with the rest of the workspace state.
+
+## Git identity
+
+Git identity contributes an application checkbox and a target readiness check.
+When enabled, it resolves the workspace inheritance policy before reading any
+author information. The session receives a private Git configuration containing
+the effective author name and email for its configured repositories, including
+conditional identities. The core continues to resolve the Git executable
+independently. Git authentication and signing are separate capabilities.
+
+On first upgrade, installations with an existing workspace configuration
+directory carry their Git policy forward to the original bundled manifest.
+Fresh installs enable the extension explicitly. Disabling it removes the grant
+and takes effect on subsequent readiness checks and capsule launches.
 
 ## Extension settings
 

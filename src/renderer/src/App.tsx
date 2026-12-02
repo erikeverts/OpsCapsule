@@ -253,7 +253,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [selectedTarget, selectedWorkspace, availabilityRevision]);
+  }, [selectedTarget, selectedWorkspace, availabilityRevision, preferences?.preferences.inheritHostGitConfig]);
 
   // The theme is applied to the document element so every token switches at
   // once, including anything rendered outside the React tree.
