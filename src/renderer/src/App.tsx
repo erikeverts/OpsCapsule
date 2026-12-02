@@ -9,22 +9,17 @@ import type {
 import type { CredentialStatus } from "../../shared/credentials";
 import { pinnedMetadata } from "../../shared/metadata";
 import type { PreferencesState } from "../../shared/contracts";
-import type {
-  Preferences,
-  ThemePreference,
-} from "../../shared/preferences";
-import type { ExtensionInventoryEntry } from "../../shared/extensions";
+import type { Preferences } from "../../shared/preferences";
 import { TerminalPane } from "./components/TerminalPane";
 import { CredentialSidebar } from "./components/CredentialSidebar";
 import { BrandMark } from "./components/BrandMark";
 import { PinnedMetadata } from "./components/PinnedMetadata";
-import { PreferencesDialog } from "./components/PreferencesDialog";
-import { ExtensionsDialog } from "./components/ExtensionsDialog";
+import { ApplicationSettings } from "./components/ApplicationSettings";
 import { WorkspaceEditor } from "./components/WorkspaceEditor";
 
 type EditorRoute =
   | { mode: "create" }
-  | { mode: "edit"; workspaceId: string };
+  | { mode: "edit"; workspaceId: string; initialSection?: "credentials" | "targets"; targetId?: string };
 
 function sessionKey(workspaceId: string, targetId: string): string {
   return `${workspaceId}/${targetId}`;
@@ -193,12 +188,10 @@ export function App() {
   }>({ user: [], workspace: [], target: [] });
   const [credentialBusyId, setCredentialBusyId] = useState<string | null>(null);
   const [preferences, setPreferences] = useState<PreferencesState | null>(null);
-  const [preferencesOpen, setPreferencesOpen] = useState(false);
-  const [extensionsOpen, setExtensionsOpen] = useState(false);
-  const [extensions, setExtensions] = useState<ExtensionInventoryEntry[] | null>(
-    null,
-  );
-  const [extensionsError, setExtensionsError] = useState<string | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
+  const [availabilityRevision, setAvailabilityRevision] = useState(0);
+  const [credentialRevision, setCredentialRevision] = useState(0);
   const [readiness, setReadiness] = useState<TargetReadinessReport | null>(null);
   const [readinessError, setReadinessError] = useState<string | null>(null);
 
@@ -257,7 +250,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [selectedTarget, selectedWorkspace]);
+  }, [selectedTarget, selectedWorkspace, availabilityRevision]);
 
   // The theme is applied to the document element so every token switches at
   // once, including anything rendered outside the React tree.
@@ -268,11 +261,11 @@ export function App() {
   }, [preferences]);
 
   useEffect(() => {
-    void window.opsCapsule.getPreferences().then(setPreferences);
+    void window.opsCapsule.getPreferences().then(setPreferences).catch(reason => setSettingsError(String(reason)));
     // The menu lives in the main process, and the system appearance can change
     // while the window is open.
     const stopOpening = window.opsCapsule.onOpenPreferences(() =>
-      setPreferencesOpen(true),
+      setSettingsOpen(true),
     );
     const stopThemeChanges = window.opsCapsule.onThemeChanged(setPreferences);
     return () => {
@@ -281,34 +274,13 @@ export function App() {
     };
   }, []);
 
-  async function changeTheme(theme: ThemePreference): Promise<void> {
-    await changePreferences({ theme });
-  }
-
-  async function changePreferences(
-    update: Partial<Preferences>,
-  ): Promise<void> {
-    setPreferences(
-      await window.opsCapsule.savePreferences({
-        ...(preferences?.preferences ?? {
-          theme: "system",
-          inheritHostGitConfig: true,
-        }),
-        ...update,
-      }),
-    );
-  }
-
-  async function openExtensions(): Promise<void> {
-    setExtensionsOpen(true);
-    setExtensions(null);
-    setExtensionsError(null);
+  async function changePreferences(update: Partial<Preferences>): Promise<void> {
+    if (!preferences) return;
+    setSettingsError(null);
     try {
-      setExtensions(await window.opsCapsule.listExtensions());
+      setPreferences(await window.opsCapsule.savePreferences({ ...preferences.preferences, ...update }));
     } catch (reason) {
-      setExtensionsError(
-        reason instanceof Error ? reason.message : String(reason),
-      );
+      setSettingsError(String(reason));
     }
   }
 
@@ -339,7 +311,7 @@ export function App() {
       cancelled = true;
       window.removeEventListener("focus", refresh);
     };
-  }, [selectedWorkspaceId, selectedTargetId, editor]);
+  }, [selectedWorkspaceId, selectedTargetId, editor, credentialRevision]);
 
   async function reauthenticate(credential: CredentialStatus): Promise<void> {
     // A user-scoped credential is global but declared by one workspace, which
@@ -488,27 +460,10 @@ export function App() {
 
   return (
     <main
-      className={`app-shell ${production && !editor ? "production-active" : ""}`}
+      className={`app-shell ${production && !settingsOpen && !editor ? "production-active" : ""}`}
     >
       <div className="window-drag-region" aria-hidden="true" />
-      {preferencesOpen && preferences ? (
-        <PreferencesDialog
-          onGitConfigInheritanceChange={(enabled) =>
-            void changePreferences({ inheritHostGitConfig: enabled })
-          }
-          onThemeChange={(theme) => void changeTheme(theme)}
-          onClose={() => setPreferencesOpen(false)}
-          state={preferences}
-        />
-      ) : null}
-      {extensionsOpen ? (
-        <ExtensionsDialog
-          error={extensionsError}
-          extensions={extensions}
-          onClose={() => setExtensionsOpen(false)}
-        />
-      ) : null}
-      <aside className="sidebar">
+      <header className="app-view-header">
         <div className="brand">
           <div className="brand-mark">
             <BrandMark />
@@ -519,6 +474,30 @@ export function App() {
           </div>
         </div>
 
+        <nav className="app-view-switch" aria-label="Main views">
+          <button type="button" aria-pressed={!settingsOpen} onClick={() => setSettingsOpen(false)}>Workspaces</button>
+          <button type="button" aria-pressed={settingsOpen} onClick={() => setSettingsOpen(true)}>Settings</button>
+        </nav>
+      </header>
+      {settingsOpen && (
+        <ApplicationSettings
+          preferences={preferences}
+          onPreferences={changePreferences}
+          error={settingsError}
+          credentialRevision={credentialRevision}
+          onCredentialsChanged={workspaceChanged => {
+            setCredentialRevision(value => value + 1);
+            if (workspaceChanged) void window.opsCapsule.listWorkspaces().then(setCatalog).catch(reason => setError(String(reason)));
+          }}
+          onAvailabilityChange={() => setAvailabilityRevision(value => value + 1)}
+          canEditWorkspace={id => !editor && !Object.values(sessions).some(session => session.workspace.id === id)}
+          onEditWorkspace={(workspaceId, targetId) => {
+            setEditor({ mode: "edit", workspaceId, initialSection: targetId ? "targets" : "credentials", targetId });
+            setSettingsOpen(false);
+          }}
+        />
+      )}
+      <aside className="sidebar" hidden={settingsOpen}>
         <p className="section-label">Workspaces</p>
         <WorkspaceNavigation
           workspaces={catalog?.workspaces ?? []}
@@ -551,15 +530,6 @@ export function App() {
           onAction={reauthenticate}
         />
 
-        <button
-          className="sidebar-global-button"
-          disabled={editor !== null}
-          onClick={() => void openExtensions()}
-          type="button"
-        >
-          <span aria-hidden="true">⬡</span>
-          Extensions
-        </button>
 
         <div className="sidebar-note">
           <span className="shield">◇</span>
@@ -582,10 +552,13 @@ export function App() {
         </div>
       </aside>
 
-      <div className={`workspace-area ${editor ? "studio-active" : ""}`}>
+      <div hidden={settingsOpen} className={`workspace-area ${editor ? "studio-active" : ""}`}>
         {editor ? (
           <WorkspaceEditor
             mode={editor.mode}
+            credentialRevision={credentialRevision}
+            initialSection={editor.mode === "edit" ? editor.initialSection : undefined}
+            initialTargetId={editor.mode === "edit" ? editor.targetId : undefined}
             onCancel={() => setEditor(null)}
             onDeleted={workspaceDeleted}
             onSaved={workspaceSaved}
@@ -690,7 +663,7 @@ export function App() {
 
             {Object.entries(sessions).map(([key, session]) => (
               <CapsuleView
-                active={key === activeKey}
+                active={!settingsOpen && key === activeKey}
                 key={session.id}
                 session={session}
               />

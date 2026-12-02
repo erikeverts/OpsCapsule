@@ -53,6 +53,34 @@ export const credentialReferenceSchema = z
 
 export type CredentialReference = z.infer<typeof credentialReferenceSchema>;
 
+const definitionFields = {
+  name: credentialReferenceSchema.shape.name.trim().min(1),
+  sourceProfile: z.string().trim().min(1).max(128),
+  model: credentialReferenceSchema.shape.model,
+};
+export const newCredentialDefinitionSchema = z.discriminatedUnion("kind", [
+  z.object({ ...definitionFields, kind: z.literal("aws-profile"),
+    expectedAccountId: credentialReferenceSchema.shape.expectedAccountId,
+    region: credentialReferenceSchema.shape.region }).strict(),
+  z.object({ ...definitionFields, kind: z.literal("provider-oauth"),
+    providerId: z.string().min(1).max(64) }).strict(),
+]);
+export type NewCredentialDefinition = z.infer<typeof newCredentialDefinitionSchema>;
+export const credentialEditSchema = z.union([
+  newCredentialDefinitionSchema,
+  z.object({name: definitionFields.name, model: definitionFields.model}).strict(),
+]);
+export type CredentialEdit = z.infer<typeof credentialEditSchema>;
+
+export interface WorkspaceCredentialDeclaration {
+  workspaceId: string;
+  workspaceName: string;
+  revision: string;
+  reference: CredentialReference;
+  assignments: string[];
+  status?: string;
+}
+
 /** Renderer-facing projection. Deliberately identical: none of it is secret. */
 export interface CredentialStatus {
   readonly id: string;

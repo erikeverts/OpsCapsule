@@ -15,7 +15,7 @@ export function buildApplicationMenu(
   const isMac = process.platform === "darwin";
 
   const preferencesItem: MenuItemConstructorOptions = {
-    label: "Preferences…",
+    label: "Settings…",
     // The platform conventions differ and both are muscle memory.
     accelerator: isMac ? "Command+," : "Control+,",
     click: () => onOpenPreferences(),

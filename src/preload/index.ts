@@ -9,6 +9,7 @@ import type { PreferencesState } from "../shared/contracts.js";
 
 const api: OpsCapsuleApi = {
   listExtensions: () => ipcRenderer.invoke(IPC.listExtensions),
+  setExtensionEnabled: (id, enabled) => ipcRenderer.invoke(IPC.setExtensionEnabled, { id, enabled }),
   listWorkspaces: () => ipcRenderer.invoke(IPC.listWorkspaces),
   getWorkspace: (workspaceId) =>
     ipcRenderer.invoke(IPC.getWorkspace, { workspaceId }),
@@ -36,6 +37,11 @@ const api: OpsCapsuleApi = {
   credentialOverview: (input) =>
     ipcRenderer.invoke(IPC.credentialOverview, input),
   sharedCredentials: () => ipcRenderer.invoke(IPC.credentialShared),
+  createCredentialDefinition: (input) => ipcRenderer.invoke(IPC.createCredentialDefinition, input),
+  credentialSettings: () => ipcRenderer.invoke(IPC.credentialSettings),
+  changeWorkspaceCredential: input => ipcRenderer.invoke(IPC.changeWorkspaceCredential, input),
+  updateCredentialDefinition: (expected, input) => ipcRenderer.invoke(IPC.updateCredentialDefinition, expected, input),
+  deleteCredentialDefinition: (expected) => ipcRenderer.invoke(IPC.deleteCredentialDefinition, expected),
   importCredential: (input) => ipcRenderer.invoke(IPC.credentialImport, input),
   authenticateCredential: (input) =>
     ipcRenderer.invoke(IPC.credentialAuthenticate, input),

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { stringify } from "yaml";
 import { ZodError } from "zod";
 import type {
@@ -48,6 +48,9 @@ type EditorSection =
   | "targets";
 
 interface WorkspaceEditorProps {
+  initialSection?: EditorSection;
+  credentialRevision: number;
+  initialTargetId?: string;
   mode: "create" | "edit";
   workspaceId?: string;
   onCancel: () => void;
@@ -572,6 +575,9 @@ function DocumentRows({
 }
 
 export function WorkspaceEditor({
+  initialSection = "general",
+  credentialRevision,
+  initialTargetId,
   mode,
   workspaceId,
   onCancel,
@@ -587,8 +593,12 @@ export function WorkspaceEditor({
       ? stringify(blankWorkspace(), { lineWidth: 0 })
       : "",
   );
-  const [section, setSection] = useState<EditorSection>("general");
+  const [section, setSection] = useState<EditorSection>(initialSection);
   const [loading, setLoading] = useState(mode === "edit");
+  const initialTargetCard = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!loading) initialTargetCard.current?.scrollIntoView({ block: "start" });
+  }, [loading, initialTargetId]);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -634,15 +644,18 @@ export function WorkspaceEditor({
   >(() => (mode === "create" ? new Set(["agent"]) : new Set()));
 
   useEffect(() => {
-    if (mode !== "edit" || !workspaceId) {
-      return;
-    }
+    let current = true;
     void window.opsCapsule
       .sharedCredentials()
-      .then(setSharedCredentials)
+      .then(entries => { if (current) setSharedCredentials(entries); })
       .catch(() => {
         // Reusing an identity is an offer, not a requirement.
       });
+    return () => { current = false; };
+  }, [credentialRevision, mode, workspaceId]);
+
+  useEffect(() => {
+    if (mode !== "edit" || !workspaceId) return;
     let cancelledStatuses = false;
     window.opsCapsule
       .credentialStatus(workspaceId)
@@ -2302,6 +2315,17 @@ export function WorkspaceEditor({
                 title="Credentials"
                 description="References are stored in the manifest; secrets are held by the operating system and never written here."
               />
+              {reusableCredentials.length > 0 && (
+                <Field label="Use a reusable credential">
+                  <select value="" onChange={event => {
+                    const reference = reusableCredentials.find(entry => entry.id === event.target.value);
+                    if (reference) updateDraft(next => { next.credentials.push({ ...reference }); });
+                  }}>
+                    <option value="">Select a credential to add…</option>
+                    {reusableCredentials.map(entry => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+                  </select>
+                </Field>
+              )}
               {credentialError ? (
                 <div className="error-banner">{credentialError}</div>
               ) : null}
@@ -2672,7 +2696,7 @@ export function WorkspaceEditor({
                       </option>
                     ))}
                     {reusableCredentials.length > 0 ? (
-                      <optgroup label="Signed in elsewhere">
+                      <optgroup label="Reusable credentials">
                         {reusableCredentials.map((candidate) => (
                           <option key={candidate.id} value={candidate.id}>
                             {candidate.name}
@@ -2776,6 +2800,7 @@ export function WorkspaceEditor({
               <div className="studio-stack">
                 {draft.targets.map((target, index) => (
                   <article
+                    ref={target.id === initialTargetId ? initialTargetCard : undefined}
                     className={`studio-card target-editor-card risk-border-${target.risk}`}
                     key={index}
                   >

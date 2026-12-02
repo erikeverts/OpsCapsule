@@ -155,6 +155,68 @@ button {
     var(--surface-1);
 }
 
+.app-shell {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.app-shell > .workspace-area[hidden], .app-shell > .sidebar[hidden] { display: none; }
+
+.app-view-header {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 28px 20px 8px;
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--surface-3);
+}
+
+.app-view-switch, .settings-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.app-view-switch button, .settings-links button {
+  padding: 8px 12px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--surface-9);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.app-view-switch button[aria-pressed="true"], .settings-links button[aria-current="page"] {
+  border-color: var(--surface-4);
+  background: var(--surface-3);
+  color: var(--surface-12);
+}
+
+.app-shell > .sidebar { overflow-y: auto; padding-top: 16px; }
+.app-shell > .sidebar > .section-label:first-child, .settings-links > .section-label:first-child { margin-top: 0; }
+.credential-settings-toolbar { margin: 12px 0 16px; }
+.credential-group { border-top: 1px solid var(--surface-3); }
+.credential-summary {
+  display: flex; width: 100%; align-items: center; gap: 10px; padding: 14px 4px;
+  color: inherit; background: transparent; border: 0; text-align: left; cursor: pointer; font: inherit;
+}
+.credential-summary:hover:not(:disabled) { background: var(--surface-2); }
+.credential-summary svg { flex: none; }
+.credential-summary[aria-expanded="true"] svg { transform: rotate(90deg); }
+.credential-label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.credential-label strong, .credential-label small { display: block; }
+.credential-label small, .credential-workspace-count { font-size: 12px; color: var(--surface-7); }
+.credential-usages { padding-left: 28px; }
+.settings-links { display: grid; gap: 3px; }
+.settings-links button { display: flex; align-items: center; gap: 8px; text-align: left; }
+.settings-links svg { flex: none; }
+.settings-page { padding: 24px clamp(20px, 3vw, 48px); overflow: auto; min-width: 0; }
+.settings-page > * { max-width: 840px; }
+.settings-page h1 { margin: 4px 0 20px; font-size: 24px; }
+.settings-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 0; border-top: 1px solid var(--surface-3); }
+.settings-row small { display: block; margin-top: 3px; color: var(--surface-7); }
+
 .window-drag-region {
   position: fixed;
   z-index: 100;

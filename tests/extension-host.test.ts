@@ -1,3 +1,7 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { ExtensionAvailability } from "../src/main/extensions/availability.js";
 import { describe, expect, it } from "vitest";
 import type { RuntimePaths } from "../src/shared/contracts.js";
 import type { ExtensionHostApiV1Alpha1 } from "../src/shared/extensions.js";
@@ -146,6 +150,28 @@ describe("built-in extension host", () => {
     await extensions.stopContainerRuntime(runtime(paths!));
     expect(service.stopped).toBe(1);
     expect(extensions.inventory([target])[0]?.phase).toBe("enabled");
+  });
+
+  it("persists local availability and only blocks targets requiring the disabled service", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "opscapsule-availability-"));
+    try {
+      const flags = new ExtensionAvailability(directory);
+      const extensions = host();
+      const id = COLIMA_EXTENSION_MANIFEST.metadata.id;
+      const target = configuredTarget();
+      const check = () => extensions.assertTargetEnabled(target, key => flags.enabled(key));
+      await check();
+      await flags.setEnabled(id, false);
+      expect(await new ExtensionAvailability(directory).enabled(id)).toBe(false);
+      await expect(check()).rejects.toThrow("Settings → Extensions");
+      const plain = configuredTarget();
+      delete plain.target.containerRuntime;
+      await extensions.assertTargetEnabled(plain, key => flags.enabled(key));
+      await flags.setEnabled(id, true);
+      await check();
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
   });
 
   it("refuses capsule resources not declared by the manifest", async () => {

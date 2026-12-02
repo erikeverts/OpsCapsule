@@ -312,6 +312,16 @@ export class BuiltInExtensionHost {
     return matches[0];
   }
 
+  async assertTargetEnabled(
+    target: ResolvedWorkspaceTarget,
+    enabled: (id: string) => Promise<boolean>,
+  ): Promise<void> {
+    const service = this.resolveTargetService(target);
+    if (service && !await enabled(service.extension.manifest.metadata.id)) {
+      throw new Error(`${service.extension.manifest.metadata.name} is disabled. Enable it in Settings → Extensions to launch this target.`);
+    }
+  }
+
   private context(
     extension: RegisteredExtension,
     activation: ExtensionActivationScope,

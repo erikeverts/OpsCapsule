@@ -39,7 +39,8 @@ import {
   type WorkspaceManifest,
   type WorkspaceTarget,
 } from "../shared/workspace-schema.js";
-import type { CredentialReference } from "../shared/credentials.js";
+import type { CredentialEdit, CredentialReference } from "../shared/credentials.js";
+import { editedReference } from "./credentials/definitions.js";
 import {
   DOCUMENT_BYTE_LIMIT,
   resolveDocuments,
@@ -167,6 +168,24 @@ export class WorkspaceRegistry {
       workspaces: workspaces.map((workspace) => this.summarize(workspace)),
       errors,
     };
+  }
+
+  async manifestsWithRevision() {
+    return (await this.loadAll()).workspaces;
+  }
+
+  async changeUserCredential(workspaceId: string, revision: string, referenceId: string, edit: CredentialEdit | null) {
+    const {manifest} = await this.document(workspaceId);
+    const index = manifest.credentials.findIndex(entry => entry.id === referenceId && entry.scope === "user");
+    if (index < 0) throw new Error("The shared credential is no longer declared in this workspace.");
+    const replacement = edit && editedReference(manifest.credentials[index]!, edit);
+    if (replacement) manifest.credentials[index] = replacement;
+    else manifest.credentials.splice(index, 1);
+    if (manifest.inferenceCredential === referenceId) manifest.inferenceCredential = replacement?.id;
+    for (const target of manifest.targets) {
+      if (target.operationalCredential === referenceId) target.operationalCredential = replacement?.id;
+    }
+    await this.save(workspaceId, revision, manifest);
   }
 
   async document(workspaceId: string): Promise<WorkspaceDocument> {
@@ -639,7 +658,7 @@ export class WorkspaceRegistry {
   }
 
   private async loadAll(): Promise<{
-    workspaces: LoadedWorkspace[];
+    workspaces: (LoadedWorkspace & {revision: string})[];
     errors: Array<{ sourcePath: string; message: string }>;
   }> {
     const entries = await readdir(this.configDirectory, { withFileTypes: true });
@@ -654,20 +673,21 @@ export class WorkspaceRegistry {
         return [];
       })
       .sort();
-    const workspaces: LoadedWorkspace[] = [];
+    const workspaces: (LoadedWorkspace & {revision: string})[] = [];
     const errors: Array<{ sourcePath: string; message: string }> = [];
     const workspaceIds = new Set<string>();
 
     for (const sourcePath of files) {
       try {
-        const document = parse(await readFile(sourcePath, "utf8"));
+        const yaml = await readFile(sourcePath, "utf8");
+        const document = parse(yaml);
         const manifest = this.validateForEditor(document, sourcePath);
         assertManagedAgentResourcePaths(manifest, sourcePath);
         if (workspaceIds.has(manifest.metadata.id)) {
           throw new Error(`Duplicate workspace id '${manifest.metadata.id}'`);
         }
         workspaceIds.add(manifest.metadata.id);
-        const loaded = { manifest, sourcePath };
+        const loaded = { manifest, sourcePath, revision: contentRevision(yaml) };
         this.summarize(loaded);
         workspaces.push(loaded);
       } catch (error) {

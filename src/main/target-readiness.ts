@@ -197,6 +197,7 @@ export interface TargetReadinessOptions {
   readonly inheritHostGitConfig?: boolean;
   readonly inspectHostGitConfiguration?: HostGitConfigurationInspector;
   readonly extensionHost?: BuiltInExtensionHost;
+  readonly extensionEnabled?: (id: string) => Promise<boolean>;
 }
 
 export async function checkTargetReadiness(
@@ -303,11 +304,11 @@ export async function checkTargetReadiness(
 
   if (resolvedTarget.target.containerRuntime) {
     try {
-      checks.push(
-        ...(await (
-          options.extensionHost ?? createBuiltInExtensionHost()
-        ).checkTargetReadiness(resolvedTarget)),
-      );
+      const host = options.extensionHost ?? createBuiltInExtensionHost();
+      if (options.extensionEnabled) {
+        await host.assertTargetEnabled(resolvedTarget, options.extensionEnabled);
+      }
+      checks.push(...await host.checkTargetReadiness(resolvedTarget));
     } catch (error) {
       checks.push({
         id: "container-runtime-extension",

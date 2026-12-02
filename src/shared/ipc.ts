@@ -1,5 +1,6 @@
 export const IPC = {
   listExtensions: "extension:list",
+  setExtensionEnabled: "extension:set-enabled",
   listWorkspaces: "workspace:list",
   getWorkspace: "workspace:get",
   createWorkspace: "workspace:create",
@@ -14,6 +15,11 @@ export const IPC = {
   credentialStatus: "credential:status",
   credentialOverview: "credential:overview",
   credentialShared: "credential:shared",
+  createCredentialDefinition: "credential:create-definition",
+  credentialSettings: "credential:settings",
+  changeWorkspaceCredential: "credential:change-workspace-declaration",
+  updateCredentialDefinition: "credential:update-definition",
+  deleteCredentialDefinition: "credential:delete-definition",
   credentialImport: "credential:import",
   credentialForget: "credential:forget",
   credentialAuthenticate: "credential:authenticate",
