@@ -4,8 +4,6 @@ import type { ThemePreference } from "../../../shared/preferences";
 interface PreferenceSectionProps {
   state: PreferencesState;
   onThemeChange: (theme: ThemePreference) => void;
-  onGitConfigInheritanceChange: (enabled: boolean) => void;
-  section: "General" | "Version control";
 }
 
 const themes: Array<{ value: ThemePreference; label: string; hint: string }> = [
@@ -26,58 +24,33 @@ const themes: Array<{ value: ThemePreference; label: string; hint: string }> = [
 export function PreferenceSection({
   state,
   onThemeChange,
-  onGitConfigInheritanceChange,
-  section,
 }: PreferenceSectionProps) {
-  if (section === "General") {
-    return (
-      <div className="studio-card">
-        <h3>Appearance</h3>
-        <p className="field-hint">
-          Applies to OpsCapsule itself. Terminal colours come from the programs
-          running inside a capsule.
-        </p>
-        {themes.map((theme) => (
-          <label className="checkbox-field" key={theme.value}>
-            <input
-              checked={state.preferences.theme === theme.value}
-              name="theme"
-              onChange={() => onThemeChange(theme.value)}
-              type="radio"
-            />
-            <span>
-              {theme.label}
-              <span className="field-hint">
-                {theme.hint}
-                {theme.value === "system"
-                  ? ` Currently ${state.resolvedTheme}.`
-                  : ""}
-              </span>
-            </span>
-          </label>
-        ))}
-      </div>
-    );
-  }
   return (
     <div className="studio-card">
-      <h3>Git</h3>
-      <label className="checkbox-field">
-        <input
-          checked={state.preferences.inheritHostGitConfig}
-          onChange={(event) =>
-            onGitConfigInheritanceChange(event.target.checked)
-          }
-          type="checkbox"
-        />
-        <span>
-          Inherit host Git identity by default
-          <span className="field-hint">
-            Generates a capsule-private configuration containing only the
-            effective user name and email. Workspaces can override this.
+      <h3>Appearance</h3>
+      <p className="field-hint">
+        Applies to OpsCapsule itself. Terminal colours come from the programs
+        running inside a capsule.
+      </p>
+      {themes.map((theme) => (
+        <label className="checkbox-field" key={theme.value}>
+          <input
+            checked={state.preferences.theme === theme.value}
+            name="theme"
+            onChange={() => onThemeChange(theme.value)}
+            type="radio"
+          />
+          <span>
+            {theme.label}
+            <span className="field-hint">
+              {theme.hint}
+              {theme.value === "system"
+                ? ` Currently ${state.resolvedTheme}.`
+                : ""}
+            </span>
           </span>
-        </span>
-      </label>
+        </label>
+      ))}
     </div>
   );
 }

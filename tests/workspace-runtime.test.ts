@@ -1,3 +1,4 @@
+import { createGitIdentitySession } from "../src/main/extensions/git-identity.js";
 import {
   mkdir,
   mkdtemp,
@@ -41,12 +42,11 @@ describe("workspace runtime isolation", () => {
       target,
       undefined,
       {
-        inheritHostGitConfig: true,
-        inspectHostGitConfiguration: async () => ({
+        gitIdentity: createGitIdentitySession(target, true, async () => ({
           executable: "/usr/bin/git",
           global: { name: "Capsule Operator", email: "operator@example.test" },
           repositories: [],
-        }),
+        })),
       },
     );
 

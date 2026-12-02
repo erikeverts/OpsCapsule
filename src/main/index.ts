@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
@@ -90,7 +91,8 @@ import {
   resolveRendererAssetPath,
 } from "./renderer-protocol.js";
 import { initializeHostToolEnvironment } from "./host-tools.js";
-import { resolveHostGitConfigInheritance } from "../shared/git-config.js";
+import { resolveHostGitExecutable } from "./git-config.js";
+import { GIT_IDENTITY_EXTENSION_ID, LEGACY_GIT_IDENTITY_DIGEST } from "./extensions/git-identity.js";
 import { createBuiltInExtensionHost } from "./extensions/built-ins.js";
 import { ExtensionAvailability } from "./extensions/availability.js";
 import { TargetPaneStore } from "./extensions/target-pane-store.js";
@@ -142,7 +144,7 @@ function registerRendererProtocol(): void {
   });
 }
 
-function registerIpcHandlers(): void {
+function registerIpcHandlers(availability: ExtensionAvailability): void {
   const paneStore = new TargetPaneStore(workspaceRegistry.stateDirectory);
   ipcMain.handle(IPC.readPaneLayout, (_event, input: unknown) => {
     const {sessionId} = stopWorkspaceInput.parse(input);
@@ -166,7 +168,6 @@ function registerIpcHandlers(): void {
       void paneStore.drain().then(() => app.quit());
     }
   });
-  const availability = new ExtensionAvailability(join(app.getPath("userData"), "extensions", "availability"));
   const extensionEnabled = (id: string) => availability.enabled(id);
   ipcMain.handle(IPC.setExtensionEnabled, async (_event, input: unknown) => {
     const { id, enabled } = extensionToggleInput.parse(input);
@@ -350,9 +351,8 @@ function registerIpcHandlers(): void {
     );
     const store = credentialStoreFor();
     const preferences = await preferencesStore.read();
-    const inheritHostGitConfig = resolveHostGitConfigInheritance(
-      resolvedTarget.workspace.manifest.git.inheritHostConfig,
-      preferences.inheritHostGitConfig,
+    const gitIdentity = await extensionHost.gitIdentityFor(
+      resolvedTarget, preferences.inheritHostGitConfig, extensionEnabled,
     );
     return checkTargetReadiness(
       resolvedTarget,
@@ -366,7 +366,7 @@ function registerIpcHandlers(): void {
           }),
         ),
       {
-        inheritHostGitConfig,
+        gitIdentity,
         extensionHost,
         extensionEnabled,
       },
@@ -510,9 +510,8 @@ function registerIpcHandlers(): void {
       targetId: resolvedTarget.target.id,
     };
     const preferences = await preferencesStore.read();
-    const inheritHostGitConfig = resolveHostGitConfigInheritance(
-      resolvedTarget.workspace.manifest.git.inheritHostConfig,
-      preferences.inheritHostGitConfig,
+    const gitIdentity = await extensionHost.gitIdentityFor(
+      resolvedTarget, preferences.inheritHostGitConfig, extensionEnabled,
     );
     const runtime = await createWorkspaceRuntime(
       app.getPath("userData"),
@@ -523,7 +522,7 @@ function registerIpcHandlers(): void {
           reference,
           scopeContext(reference.scope, credentialContext),
         ),
-      { inheritHostGitConfig, extensionHost },
+      { gitIdentity, resolveHostGitExecutable, extensionHost },
     );
     let broker: CredentialBrokerSession | undefined;
     try {
@@ -677,8 +676,16 @@ void app
       );
     }
     workspaceRegistry = new WorkspaceRegistry(app.getPath("userData"));
+    const availability = new ExtensionAvailability(
+      join(app.getPath("userData"), "extensions", "availability"),
+      id => extensionHost.grantFor(id),
+    );
+    await availability.initializeGrant(
+      GIT_IDENTITY_EXTENSION_ID,
+      existsSync(workspaceRegistry.configDirectory) ? LEGACY_GIT_IDENTITY_DIGEST : undefined,
+    ).catch(error => console.warn("Could not initialize the Git identity grant", error));
     await workspaceRegistry.initialize();
-    registerIpcHandlers();
+    registerIpcHandlers(availability);
     installApplicationMenu(() => mainWindow);
     await createWindow(!isPackagedSmokeTest);
 

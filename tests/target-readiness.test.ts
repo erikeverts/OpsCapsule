@@ -1,3 +1,4 @@
+import { createGitIdentitySession } from "../src/main/extensions/git-identity.js";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -28,8 +29,7 @@ describe("target readiness", () => {
       undefined,
       undefined,
       {
-        inheritHostGitConfig: true,
-        inspectHostGitConfiguration: async () => ({
+        gitIdentity: createGitIdentitySession(target, true, async () => ({
           executable: "/usr/bin/git",
           global: { name: "Default User", email: "default@example.test" },
           repositories: [
@@ -40,7 +40,7 @@ describe("target readiness", () => {
               identity: { name: "Work User", email: "work@example.test" },
             },
           ],
-        }),
+        })),
       },
     );
 
@@ -61,15 +61,15 @@ describe("target readiness", () => {
     const registry = new WorkspaceRegistry(root);
     await registry.initialize();
 
+    const target = await registry.resolveTarget("atlas", "development");
     const report = await checkTargetReadiness(
-      await registry.resolveTarget("atlas", "development"),
+      target,
       undefined,
       undefined,
       {
-        inheritHostGitConfig: false,
-        inspectHostGitConfiguration: async () => {
+        gitIdentity: createGitIdentitySession(target, false, async () => {
           throw new Error("must not be called");
-        },
+        }),
       },
     );
 

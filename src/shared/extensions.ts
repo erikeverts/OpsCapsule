@@ -134,7 +134,11 @@ const settingsContributionSchema = z
     id: localIdentifierSchema,
     label: z.string().min(1).max(100),
     scope: extensionScopeSchema,
-    schema: bundleRelativePathSchema,
+    schema: z.union([bundleRelativePathSchema, z.object({
+      type: z.literal("boolean"),
+      preference: z.literal("inheritHostGitConfig"),
+      description: z.string().min(1).max(300),
+    }).strict()]),
   })
   .strict();
 
@@ -269,6 +273,7 @@ export const extensionPermissionsSchema = z
   .object({
     host: z
       .object({
+        gitIdentity: z.literal("read-effective-author").optional(),
         privateState: z
           .array(extensionScopeSchema)
           .max(3)
@@ -438,6 +443,17 @@ export const extensionManifestSchema = z
 
     if (manifest.contributes.paneViews.length && !manifest.permissions.host.privateState.includes("target")) {
       context.addIssue({code: "custom", path: ["permissions", "host", "privateState"], message: "Target note views require private target state"});
+    }
+
+    for (const [index, setting] of manifest.contributes.settings.entries()) {
+      if (typeof setting.schema === "object" &&
+          (setting.scope !== "application" || !manifest.permissions.host.gitIdentity)) {
+        context.addIssue({
+          code: "custom",
+          path: ["contributes", "settings", index],
+          message: "The Git inheritance preference requires application scope and the effective-author permission",
+        });
+      }
     }
 
     reportDuplicateIds(
@@ -618,6 +634,7 @@ export interface ExtensionContributionSummary {
   kind: ExtensionContributionKind;
   scope: ExtensionScope;
   contract?: string;
+  control?: Exclude<z.infer<typeof settingsContributionSchema>["schema"], string>;
 }
 
 export interface ExtensionTargetStatus {
@@ -639,6 +656,7 @@ export interface ExtensionInventoryEntry {
   source: "bundled";
   execution: "built-in";
   compatible: boolean;
+  requiresGrant?: boolean;
   phase: ExtensionLifecyclePhase;
   contributions: ExtensionContributionSummary[];
   permissions: {

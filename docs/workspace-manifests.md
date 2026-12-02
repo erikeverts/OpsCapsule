@@ -21,7 +21,8 @@ git:
   inheritHostConfig: default # default, enabled, or disabled
 ```
 
-`default` follows Preferences, which enables inheritance initially. This is a
+This override applies while the Git identity extension is enabled.
+`default` follows **Settings → Git identity → Inherit host Git identity by default**. This is a
 safe projection, not a file mount: only the effective host `user.name` and
 `user.email` are generated into the capsule session. The manifest contains no
 identity values, and OpsCapsule does not import credential helpers, hooks,

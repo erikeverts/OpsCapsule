@@ -16,6 +16,8 @@ import {
   type ExtensionReadinessResult,
 } from "../../shared/extensions.js";
 import type { ResolvedWorkspaceTarget } from "../workspace-registry.js";
+import type { createGitIdentitySession } from "./git-identity.js";
+import type { ExtensionGrant } from "./availability.js";
 
 export const CONTAINER_RUNTIME_TARGET_SERVICE_CONTRACT =
   "opscapsule.dev/container-runtime/v1alpha1";
@@ -73,12 +75,14 @@ export interface ContainerRuntimeTargetService {
 
 export interface BuiltInExtensionDefinition {
   manifest: unknown;
+  gitIdentity?: typeof createGitIdentitySession;
   targetServices: ContainerRuntimeTargetService[];
 }
 
 interface RegisteredExtension {
   manifest: ExtensionManifest;
   digest: string;
+  gitIdentity?: typeof createGitIdentitySession;
   services: Map<string, ContainerRuntimeTargetService>;
 }
 
@@ -128,7 +132,10 @@ function contributionSummaries(
   return [
     ...manifest.contributes.paneViews.map(entry => ({...entry, kind: "paneView" as const})),
     ...manifest.contributes.settings.map((entry) => ({
-      ...entry,
+      id: entry.id,
+      label: entry.label,
+      scope: entry.scope,
+      ...(typeof entry.schema === "object" ? { control: entry.schema } : {}),
       kind: "settings" as const,
     })),
     ...manifest.contributes.readinessChecks.map((entry) => ({
@@ -160,6 +167,7 @@ function requestedPermissionLabels(manifest: ExtensionManifest): {
 } {
   return {
     host: [
+      ...(manifest.permissions.host.gitIdentity ? ["Read effective Git author name and email for configured repositories and the global default"] : []),
       ...manifest.permissions.host.privateState.map(
         (scope) => `Private ${scope} state`,
       ),
@@ -285,11 +293,45 @@ export class BuiltInExtensionHost {
         );
       }
     }
+    if (Boolean(definition.gitIdentity) !== Boolean(manifest.permissions.host.gitIdentity)) {
+      throw new Error("A Git identity provider must declare the effective-author permission");
+    }
+    if (definition.gitIdentity && [...this.extensions.values()].some(entry => entry.gitIdentity)) {
+      throw new Error("Only one bundled provider can supply a capsule Git identity");
+    }
     this.extensions.set(manifest.metadata.id, {
+      gitIdentity: definition.gitIdentity,
       manifest,
       digest: manifestDigest(manifest),
       services,
     });
+  }
+
+  grantFor(id: string): ExtensionGrant | undefined {
+    const extension = this.extensions.get(id);
+    const permission = extension?.manifest.permissions.host.gitIdentity;
+    if (!extension || !permission) return undefined;
+    return {
+      extensionId: id,
+      version: extension.manifest.metadata.version,
+      manifestDigest: extension.digest,
+      scope: "application",
+      permission,
+    };
+  }
+
+  async gitIdentityFor(
+    target: ResolvedWorkspaceTarget,
+    applicationDefault: boolean,
+    enabled: (id: string) => Promise<boolean>,
+  ) {
+    for (const { manifest, gitIdentity } of this.extensions.values()) {
+      if (gitIdentity && manifest.compatibility.platforms.some(p => p === currentPlatform())
+          && await enabled(manifest.metadata.id)) {
+        return gitIdentity(target, applicationDefault);
+      }
+    }
+    return undefined;
   }
 
   private resolveTargetService(target: ResolvedWorkspaceTarget): {
@@ -328,8 +370,7 @@ export class BuiltInExtensionHost {
     extension: RegisteredExtension,
     activation: ExtensionActivationScope,
   ): ExtensionHostContext {
-    // Bundled extensions are reviewed application code. Until persisted grant
-    // management exists, their compiled manifest is also their exact grant.
+    // Colima target services use their reviewed, bundled permission set.
     return extensionHostContextSchema.parse({
       apiVersion: extension.manifest.compatibility.hostApi,
       extension: {
@@ -680,6 +721,7 @@ export class BuiltInExtensionHost {
       return {
         id: extension.manifest.metadata.id,
         name: extension.manifest.metadata.name,
+        ...(this.grantFor(extension.manifest.metadata.id) ? { requiresGrant: true } : {}),
         version: extension.manifest.metadata.version,
         publisher: extension.manifest.metadata.publisher,
         ...(extension.manifest.metadata.description

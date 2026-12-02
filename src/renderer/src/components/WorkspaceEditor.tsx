@@ -1180,7 +1180,7 @@ export function WorkspaceEditor({
                 </Field>
                 <Field
                   label="Host Git configuration"
-                  hint="Only the effective Git user name and email are generated into each capsule; the host config file is never copied."
+                  hint="Applies when Git identity is enabled in Settings → Extensions. Each capsule receives only the effective author name and email."
                   wide
                 >
                   <select

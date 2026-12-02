@@ -7,7 +7,7 @@ private state.
 
 Select **Settings** in the top navigation. **General** controls appearance,
 **Credentials** creates and lists reusable identities, **Extensions** manages bundled
-extensions, and **Version control** controls the default Git identity policy.
+extensions, and **Git identity** controls author inheritance for new capsules when the extension is enabled.
 The native application menu also opens Settings.
 
 In **Settings → Credentials**, choose **Add credential**, name the identity,
@@ -92,14 +92,20 @@ possible: a custom theme is a set of values for the same names.
 
 ## Git
 
-**Inherit host Git identity by default** is enabled for new and existing
-installations. It does not copy or mount `~/.gitconfig`. The main process asks
+On a fresh install, open **Settings → Extensions → Git identity** and select
+**Allow and enable**. Choose **Configure** to change **Inherit host Git identity
+by default**, which starts on. Upgrading an existing installation carries
+forward its application preference and workspace overrides for the original
+bundled extension.
+
+The main process asks
 host Git for the effective `user.name` and `user.email`, including identities
 selected by `includeIf` rules for configured repositories, and writes only
 those values into a private per-session configuration.
 
 Each workspace may follow this application preference, force inheritance on,
-or turn it off. The workspace choice is manifest-safe; the resolved name and
+or turn it off. Disabling the extension in Settings stops identity inheritance
+for every new capsule, including workspaces that force it on. The workspace choice is manifest-safe; the resolved name and
 email remain host-local and are never written to `workspace.yaml`.
 
 Credential helpers, hooks, SSH commands, signing configuration, arbitrary
