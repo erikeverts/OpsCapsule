@@ -11,6 +11,7 @@ import { pinnedMetadata } from "../../shared/metadata";
 import type { PreferencesState } from "../../shared/contracts";
 import type { Preferences } from "../../shared/preferences";
 import { TerminalPane } from "./components/TerminalPane";
+import { TabbedTerminalPane } from "./components/TabbedTerminalPane";
 import { CredentialSidebar } from "./components/CredentialSidebar";
 import { BrandMark } from "./components/BrandMark";
 import { PinnedMetadata } from "./components/PinnedMetadata";
@@ -35,7 +36,9 @@ function CapsuleView({
   return (
     <section className="capsule-view" hidden={!active}>
       <div className="terminal-grid">
-        {session.terminals.map((terminal, index) => (
+        {session.terminals.map((terminal, index) => index === 2 ? (
+          <TabbedTerminalPane key={terminal.id} session={session} terminal={terminal} active={active} />
+        ) : (
           <article
             className={`terminal-card terminal-card-${index + 1}`}
             key={terminal.id}

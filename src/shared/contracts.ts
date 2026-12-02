@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { CapsulePaneView } from "./extensions.js";
 import { credentialEditSchema, type CredentialEdit, type CredentialReference, type CredentialStatus, type NewCredentialDefinition, type WorkspaceCredentialDeclaration } from "./credentials.js";
 import type { MetadataEntry } from "./metadata.js";
 import type { Preferences, ResolvedTheme } from "./preferences.js";
@@ -255,6 +256,7 @@ export interface WorkspaceSession {
   runtime: RuntimePaths;
   isolation: EffectiveIsolation;
   terminals: TerminalDescriptor[];
+  paneViews: CapsulePaneView[];
 }
 
 export interface TerminalDataEvent {
@@ -328,6 +330,17 @@ export const terminalResizeInput = z.object({
   rows: z.number().int().positive().max(1000),
 });
 
+export const paneLayoutSchema = z.object({
+  open: z.array(z.string().min(1).max(250)).max(256),
+  selected: z.string().min(1).max(250),
+}).strict();
+export type PaneLayout = z.infer<typeof paneLayoutSchema>;
+export const terminalPaneLayout: PaneLayout = {open: [], selected: "terminal"};
+export const savePaneLayoutInput = z.object({sessionId: z.string().uuid(), layout: paneLayoutSchema}).strict();
+export const PANE_NOTE_LIMIT = 65536;
+export const paneNoteInput = z.object({sessionId: z.string().uuid(), viewKey: z.string().min(1).max(250)}).strict();
+export const savePaneNoteInput = paneNoteInput.extend({text: z.string().max(PANE_NOTE_LIMIT)});
+
 export const stopWorkspaceInput = z.object({
   sessionId: z.string().min(1),
 });
@@ -381,6 +394,10 @@ export const credentialForgetInput = z.object({
 });
 
 export interface OpsCapsuleApi {
+  readPaneLayout(sessionId: string): Promise<PaneLayout>;
+  savePaneLayout(sessionId: string, layout: PaneLayout): Promise<void>;
+  readPaneNote(sessionId: string, viewKey: string): Promise<string>;
+  savePaneNote(sessionId: string, viewKey: string, text: string): Promise<void>;
   /** Bundled extensions and the targets on which they are configured. */
   listExtensions(): Promise<InstalledExtension[]>;
   setExtensionEnabled(id: string, enabled: boolean): Promise<void>;

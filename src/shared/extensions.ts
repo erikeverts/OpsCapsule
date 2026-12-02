@@ -163,6 +163,12 @@ const sourceContributionSchema = z
   })
   .strict();
 
+const paneViewSchema = sourceContributionSchema.extend({
+  scope: z.literal("target"),
+  presentation: z.literal("plain-text-note"),
+});
+export type CapsulePaneView = z.infer<typeof paneViewSchema> & {extensionId: string};
+
 const targetServiceContributionSchema = z
   .object({
     id: localIdentifierSchema,
@@ -320,6 +326,7 @@ export const extensionPermissionsSchema = z
 
 const extensionContributionsSchema = z
   .object({
+    paneViews: z.array(paneViewSchema).max(MAX_CONTRIBUTIONS).default([]),
     settings: z
       .array(settingsContributionSchema)
       .max(MAX_CONTRIBUTIONS)
@@ -347,6 +354,7 @@ const extensionContributionsSchema = z
   })
   .strict()
   .default({
+    paneViews: [],
     settings: [],
     readinessChecks: [],
     actions: [],
@@ -428,8 +436,13 @@ export const extensionManifestSchema = z
       platforms.add(platform);
     }
 
+    if (manifest.contributes.paneViews.length && !manifest.permissions.host.privateState.includes("target")) {
+      context.addIssue({code: "custom", path: ["permissions", "host", "privateState"], message: "Target note views require private target state"});
+    }
+
     reportDuplicateIds(
       [
+        {values: manifest.contributes.paneViews, path: ["contributes", "paneViews"]},
         {
           values: manifest.contributes.settings,
           path: ["contributes", "settings"],
@@ -596,7 +609,8 @@ export type ExtensionContributionKind =
   | "action"
   | "taskSource"
   | "contextSource"
-  | "targetService";
+  | "targetService"
+  | "paneView";
 
 export interface ExtensionContributionSummary {
   id: string;

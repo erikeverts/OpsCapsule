@@ -102,8 +102,13 @@ describe("terminal utility-process orchestration", () => {
       target,
       runtime,
       new ContextOnlyIsolation([], [runtime.root], "deny"),
+      undefined,
+      [{extensionId:"dev.opscapsule.scratchpad", id:"notes", label:"Scratchpad", scope:"target", presentation:"plain-text-note"}],
     );
 
+    const viewKey = "dev.opscapsule.scratchpad/notes";
+    expect(manager.noteScope(session.id, viewKey)).toMatchObject({workspaceId:"atlas",targetId:"development"});
+    expect(() => manager.noteScope(session.id,"some.other/notes")).toThrow("unavailable");
     expect(workers).toHaveLength(1);
     expect(
       workers[0]!.messages.filter(({ type }) => type === "start-terminal"),
@@ -145,6 +150,7 @@ describe("terminal utility-process orchestration", () => {
     });
 
     await manager.stopSession(session.id);
+    expect(() => manager.noteScope(session.id, viewKey)).toThrow("not active");
     expect(workers[0]!.messages.at(-1)).toEqual({ type: "shutdown" });
     expect(stoppedRuntimes).toEqual([runtime.root]);
   });

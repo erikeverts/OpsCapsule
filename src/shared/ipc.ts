@@ -1,4 +1,8 @@
 export const IPC = {
+  readPaneLayout: "pane:read-layout",
+  savePaneLayout: "pane:save-layout",
+  readPaneNote: "pane:read-note",
+  savePaneNote: "pane:save-note",
   listExtensions: "extension:list",
   setExtensionEnabled: "extension:set-enabled",
   listWorkspaces: "workspace:list",
