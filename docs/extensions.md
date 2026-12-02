@@ -136,6 +136,23 @@ credential, socket, renderer, or Electron operation. New authority classes
 require an explicit core change and security review; arbitrary plugins do not
 get to invent them.
 
+## Capsule pane views
+
+A bundled extension can declare a target-scoped `paneViews` contribution.
+Scratchpad declares a `plain-text-note` presentation and requests private
+target state. The host offers enabled, platform-compatible views when a
+capsule starts. A user opens a view from the second shell's tab bar. Settings
+changes apply to subsequent launches.
+
+The core renders the presentation and implements its storage. The note IPC
+accepts a live session ID and a registered view key. The main process resolves
+the owning workspace, target, and extension before accessing a fixed file
+under the workspace's private app state. The note grants no new capsule
+mounts or agent context. Each target saves its tab order and selection locally.
+On restore, only views available to the new capsule can open. Closing a tab
+preserves the note, and deleting the
+workspace removes it with the rest of the workspace state.
+
 ## Extension settings
 
 Open **Settings → Extensions** to enable or disable a bundled extension for this

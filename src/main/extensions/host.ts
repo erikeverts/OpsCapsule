@@ -5,6 +5,7 @@ import {
   extensionHostContextSchema,
   extensionReadinessResultSchema,
   parseExtensionManifest,
+  type CapsulePaneView,
   type ExtensionActivationScope,
   type ExtensionContributionSummary,
   type ExtensionHostApiV1Alpha1,
@@ -125,6 +126,7 @@ function contributionSummaries(
   manifest: ExtensionManifest,
 ): ExtensionContributionSummary[] {
   return [
+    ...manifest.contributes.paneViews.map(entry => ({...entry, kind: "paneView" as const})),
     ...manifest.contributes.settings.map((entry) => ({
       ...entry,
       kind: "settings" as const,
@@ -631,6 +633,18 @@ export class BuiltInExtensionHost {
     return resolved
       ? resolved.service.hasPersistentData(baseDirectory, target)
       : false;
+  }
+
+  async paneViews(enabled: (id: string) => Promise<boolean>): Promise<CapsulePaneView[]> {
+    const views: CapsulePaneView[] = [];
+    for (const {manifest} of this.extensions.values()) {
+      if (!manifest.contributes.paneViews.length || !manifest.compatibility.platforms.some(p => p === currentPlatform())) continue;
+      const extensionId = manifest.metadata.id;
+      if (await enabled(extensionId)) {
+        views.push(...manifest.contributes.paneViews.map(view => ({...view, extensionId})));
+      }
+    }
+    return views;
   }
 
   inventory(targets: ResolvedWorkspaceTarget[]): ExtensionInventoryEntry[] {

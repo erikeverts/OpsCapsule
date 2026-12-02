@@ -52,6 +52,13 @@ The current iteration provides:
 - a sandboxed Electron renderer with a narrow, validated preload API; and
 - automated checks for workspace isolation and IPC input validation.
 
+On a target’s first launch, the lower-right pane starts on **Terminal**. Choose
+**+ → Scratchpad** to open a target-local note. Switching tabs keeps the shell
+running and collecting output. Each target remembers its open tabs and last
+selected tab across capsule and app restarts. Closing the Scratchpad tab keeps
+it closed on the next launch and preserves its note. Manage Scratchpad under
+**Settings → Extensions**.
+
 The included examples contain no credentials and use `.invalid` endpoints.
 Provider and agent credential brokering, workspace metadata and reference
 documents, identity preflight, release signing/notarization, and a full security

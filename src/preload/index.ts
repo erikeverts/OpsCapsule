@@ -64,6 +64,10 @@ const api: OpsCapsuleApi = {
     ipcRenderer.invoke(IPC.checkTargetReadiness, { workspaceId, targetId }),
   startWorkspace: (workspaceId, targetId) =>
     ipcRenderer.invoke(IPC.startWorkspace, { workspaceId, targetId }),
+  readPaneLayout: sessionId => ipcRenderer.invoke(IPC.readPaneLayout, {sessionId}),
+  savePaneLayout: (sessionId, layout) => ipcRenderer.invoke(IPC.savePaneLayout, {sessionId, layout}),
+  readPaneNote: (sessionId, viewKey) => ipcRenderer.invoke(IPC.readPaneNote, {sessionId, viewKey}),
+  savePaneNote: (sessionId, viewKey, text) => ipcRenderer.invoke(IPC.savePaneNote, {sessionId, viewKey, text}),
   attachTerminal: (sessionId, terminalId) =>
     ipcRenderer.invoke(IPC.terminalAttach, { sessionId, terminalId }),
   writeTerminal: (sessionId, terminalId, data) =>

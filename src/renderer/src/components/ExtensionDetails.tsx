@@ -12,6 +12,8 @@ function contributionLabel(
       return "Task source";
     case "contextSource":
       return "Context source";
+    case "paneView":
+      return "Pane view";
     case "settings":
       return "Settings";
     case "action":
@@ -87,41 +89,45 @@ export function ExtensionDetails({
         </div>
       </section>
 
-      <section className="extension-section">
-        <h4>Configured targets</h4>
-        {extension.targets.length > 0 ? (
-          <div className="extension-targets">
-            {extension.targets.map((target) => (
-              <div key={`${target.workspaceId}/${target.targetId}`}>
-                <span>
-                  <strong>{target.workspaceName}</strong>
-                  {target.targetName}
-                </span>
-                <button
-                  type="button"
-                  className="text-button"
-                  disabled={!canEditWorkspace(target.workspaceId)}
-                  title={
-                    canEditWorkspace(target.workspaceId)
-                      ? undefined
-                      : "Finish editing and stop capsules in this workspace to edit target settings"
-                  }
-                  onClick={() =>
-                    onEditWorkspace(target.workspaceId, target.targetId)
-                  }
-                >
-                  Edit target settings
-                </button>
-                <span>
-                  {target.readiness ?? "not checked"} · {target.phase}
-                </span>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="field-hint">Not enabled by any target.</p>
-        )}
-      </section>
+      {extension.contributions.some(
+        (entry) => entry.kind === "targetService",
+      ) && (
+        <section className="extension-section">
+          <h4>Configured targets</h4>
+          {extension.targets.length > 0 ? (
+            <div className="extension-targets">
+              {extension.targets.map((target) => (
+                <div key={`${target.workspaceId}/${target.targetId}`}>
+                  <span>
+                    <strong>{target.workspaceName}</strong>
+                    {target.targetName}
+                  </span>
+                  <button
+                    type="button"
+                    className="text-button"
+                    disabled={!canEditWorkspace(target.workspaceId)}
+                    title={
+                      canEditWorkspace(target.workspaceId)
+                        ? undefined
+                        : "Finish editing and stop capsules in this workspace to edit target settings"
+                    }
+                    onClick={() =>
+                      onEditWorkspace(target.workspaceId, target.targetId)
+                    }
+                  >
+                    Edit target settings
+                  </button>
+                  <span>
+                    {target.readiness ?? "not checked"} · {target.phase}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="field-hint">Not enabled by any target.</p>
+          )}
+        </section>
+      )}
     </article>
   );
 }

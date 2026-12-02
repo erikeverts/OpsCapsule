@@ -14,6 +14,9 @@ import {
 } from "electron";
 import {
   choosePathInput,
+  paneNoteInput,
+  savePaneNoteInput,
+  savePaneLayoutInput,
   extensionToggleInput,
   createWorkspaceInput,
   credentialAuthenticateInput,
@@ -90,6 +93,7 @@ import { initializeHostToolEnvironment } from "./host-tools.js";
 import { resolveHostGitConfigInheritance } from "../shared/git-config.js";
 import { createBuiltInExtensionHost } from "./extensions/built-ins.js";
 import { ExtensionAvailability } from "./extensions/availability.js";
+import { TargetPaneStore } from "./extensions/target-pane-store.js";
 
 app.setName("OpsCapsule");
 protocol.registerSchemesAsPrivileged([
@@ -139,6 +143,29 @@ function registerRendererProtocol(): void {
 }
 
 function registerIpcHandlers(): void {
+  const paneStore = new TargetPaneStore(workspaceRegistry.stateDirectory);
+  ipcMain.handle(IPC.readPaneLayout, (_event, input: unknown) => {
+    const {sessionId} = stopWorkspaceInput.parse(input);
+    return paneStore.readLayout(terminalManager.paneScope(sessionId));
+  });
+  ipcMain.handle(IPC.savePaneLayout, (_event, input: unknown) => {
+    const {sessionId, layout} = savePaneLayoutInput.parse(input);
+    return paneStore.saveLayout(terminalManager.paneScope(sessionId), layout);
+  });
+  ipcMain.handle(IPC.readPaneNote, (_event, input: unknown) => {
+    const {sessionId, viewKey} = paneNoteInput.parse(input);
+    return paneStore.readNote(terminalManager.noteScope(sessionId, viewKey));
+  });
+  ipcMain.handle(IPC.savePaneNote, (_event, input: unknown) => {
+    const {sessionId, viewKey, text} = savePaneNoteInput.parse(input);
+    return paneStore.saveNote(terminalManager.noteScope(sessionId, viewKey), text);
+  });
+  app.on("before-quit", event => {
+    if (paneStore.saving) {
+      event.preventDefault();
+      void paneStore.drain().then(() => app.quit());
+    }
+  });
   const availability = new ExtensionAvailability(join(app.getPath("userData"), "extensions", "availability"));
   const extensionEnabled = (id: string) => availability.enabled(id);
   ipcMain.handle(IPC.setExtensionEnabled, async (_event, input: unknown) => {
@@ -206,6 +233,7 @@ function registerIpcHandlers(): void {
         );
       }
     }
+    await paneStore.drain();
     await workspaceRegistry.deleteWorkspace(workspaceId, revision);
   });
 
@@ -527,6 +555,7 @@ function registerIpcHandlers(): void {
         runtime,
         isolation,
         brokerHandle,
+        await extensionHost.paneViews(extensionEnabled),
       );
     } catch (error) {
       await broker?.close();

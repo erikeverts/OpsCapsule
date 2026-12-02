@@ -751,6 +751,23 @@ a {
   box-shadow: 0 12px 28px var(--scrim-1);
 }
 
+.pane-tabbar, .pane-tabs { display: flex; align-items: stretch; min-width: 0; }
+.pane-tabbar { align-items: center; gap: 4px; padding: 0 6px; border-bottom: 1px solid var(--surface-3); }
+.pane-tabs { align-self: stretch; overflow-x: auto; }
+.pane-tabbar button, .pane-add {
+  border: 0; background: transparent; color: var(--surface-8); cursor: pointer; font: inherit;
+}
+.pane-tabs button { padding: 0 10px; white-space: nowrap; border-bottom: 2px solid transparent; font-size: 12px; }
+.pane-tabs button[aria-selected="true"] { border-color: var(--accent-4); color: var(--surface-12); }
+.pane-close, .pane-add { flex: none; width: 26px; height: 26px; text-align: center; }
+.pane-add { margin-left: auto; appearance: none; }
+.pane-layout-error { grid-template-rows: 34px auto minmax(0, 1fr); }
+.capsule-tab-panel { min-width: 0; min-height: 0; display: grid; }
+.capsule-tab-panel[hidden] { display: none; }
+.target-note { display: flex; flex-direction: column; min-height: 0; gap: 8px; padding: 10px 12px; overflow: auto; }
+.note-caption { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--surface-8); }
+.target-note textarea { flex: 1; min-height: 3em; resize: none; background: var(--surface-2); color: var(--surface-12); border: 1px solid var(--surface-3); border-radius: 6px; padding: 10px; font: inherit; }
+
 .terminal-card-1 {
   grid-row: 1 / 3;
 }

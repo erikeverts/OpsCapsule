@@ -9,6 +9,7 @@ import type {
   WorkspaceSession,
 } from "../shared/contracts.js";
 import type { PreparedIsolation } from "./isolation/types.js";
+import type { CapsulePaneView } from "../shared/extensions.js";
 import { CommandRuntimeAdapter } from "./runtime-adapters/command.js";
 import { prepareAgentLaunch } from "./runtime-adapters/readiness.js";
 import { RuntimeAdapterRegistry } from "./runtime-adapters/registry.js";
@@ -64,6 +65,7 @@ interface TerminalRecord {
 }
 
 interface SessionRecord {
+  paneViews: CapsulePaneView[];
   workspaceId: string;
   targetId: string;
   terminalIds: Set<string>;
@@ -140,12 +142,26 @@ export class TerminalManager {
     );
   }
 
+  paneScope(sessionId: string) {
+    const {workspaceId, targetId, paneViews, workerState} = this.getSession(sessionId);
+    if (workerState !== "ready") throw new Error("The capsule pane is unavailable.");
+    return {workspaceId, targetId, paneViews};
+  }
+
+  noteScope(sessionId: string, viewKey: string) {
+    const session = this.paneScope(sessionId);
+    const view = session.paneViews.find(v => v.presentation === "plain-text-note" && `${v.extensionId}/${v.id}` === viewKey);
+    if (!view) throw new Error("This note view is unavailable in this capsule.");
+    return {workspaceId: session.workspaceId, targetId: session.targetId, extensionId: view.extensionId, viewId: view.id};
+  }
+
   async startWorkspace(
     sessionId: string,
     resolvedTarget: ResolvedWorkspaceTarget,
     runtime: RuntimePaths,
     isolation: PreparedIsolation,
     broker?: CapsuleBroker,
+    paneViews: CapsulePaneView[] = [],
   ): Promise<WorkspaceSession> {
     const environment = {
       ...buildWorkspaceEnvironment(runtime, resolvedTarget),
@@ -177,6 +193,7 @@ export class TerminalManager {
       serviceName: "OpsCapsule Terminal Worker",
     });
     const session: SessionRecord = {
+      paneViews,
       workspaceId: resolvedTarget.workspace.manifest.metadata.id,
       targetId: resolvedTarget.target.id,
       terminalIds: new Set(),
@@ -233,6 +250,7 @@ export class TerminalManager {
       runtime,
       isolation: isolation.effective,
       terminals,
+      paneViews,
     };
   }
 
