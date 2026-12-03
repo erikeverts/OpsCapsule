@@ -30,6 +30,7 @@ const api: OpsCapsuleApi = {
     ipcRenderer.invoke(IPC.discoverPathAliases, { path }),
   inspectAgentConfiguration: (path, workspaceId) =>
     ipcRenderer.invoke(IPC.inspectAgentConfiguration, { path, workspaceId }),
+  sshHostLookup: input => ipcRenderer.invoke(IPC.sshHostLookup, input),
   discoverLocalResources: () =>
     ipcRenderer.invoke(IPC.discoverLocalResources),
   credentialStatus: (workspaceId) =>

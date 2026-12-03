@@ -83,6 +83,7 @@ export async function prepareIsolation(
     network: resolvedTarget.target.isolation.network,
     allowedUnixSockets: [
       runtime.brokerSocket,
+      runtime.sshAgentSocket,
       ...containerSockets.map(({ path }) => path),
     ].filter((path): path is string => Boolean(path)),
   }).prepare();

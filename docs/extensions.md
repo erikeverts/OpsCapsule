@@ -168,6 +168,20 @@ directory carry their Git policy forward to the original bundled manifest.
 Fresh installs enable the extension explicitly. Disabling it removes the grant
 and takes effect on subsequent readiness checks and capsule launches.
 
+## SSH agent on macOS
+
+1. Load a key in your host SSH agent and check its fingerprint with `ssh-add -l`.
+2. In **Settings → Extensions**, choose **Allow and enable** for **SSH agent**.
+3. In **Settings → Credentials**, add an **SSH agent key** and select its fingerprint. In **Workspace Studio → Credentials**, add the reusable credential to the workspace. You can also create a workspace- or target-scoped reference there. For **Target** scope, select **Assigned target** on the credential itself. Choosing a different target moves the assignment when you save.
+4. In **Workspace Studio → Targets**, select the target and expand **SSH access**. Check its signing keys. Under **Trusted servers**, choose **Add host**, pick a server saved in `~/.ssh/known_hosts`, and select **Trust saved keys**. For a hashed entry, enter the hostname (and port if needed). You can also choose a trusted `known_hosts` file for that hostname. Only the selected server’s public keys are saved with the target. For a new server, verify its fingerprint through a trusted channel before adding it. Save the workspace.
+5. Launch an enforced capsule. Review the keys in the native permission dialog. **Remember for this target** saves approval on this Mac for this set of keys and host entries. Choose **Launch without SSH** to skip it for this session.
+
+Run `ssh-add -l` in a capsule to see its assigned, loaded identities. The agent pane and both terminals share that session’s socket. Git fetch, pull and push use the sandbox network policy and strict OpenSSH host verification. The OpenSSH shim reads the target’s public host entries. Its default is to reject unlisted and changed server keys.
+
+Any process able to reach the session socket can request signatures with the assigned keys. Assignment applies across allowed network destinations. Host agent confirmation and expiry constraints still apply. The proxy checks each signing request, refuses key management, and closes existing connections when the session stops. Private keys stay in the host agent.
+
+A target starts with zero assignments. A missing assigned identity or an unavailable host agent produces a readiness warning and the capsule launches without SSH. Key assignments take effect on the next launch. Disabled extensions, context-only targets, Linux, Windows and WSL receive no SSH socket. Socket isolation applies between enforced capsules. Context-only processes run with the host user’s permissions.
+
 ## Extension settings
 
 Open **Settings → Extensions** to enable or disable a bundled extension for this

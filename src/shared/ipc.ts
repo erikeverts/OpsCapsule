@@ -14,6 +14,7 @@ export const IPC = {
   inspectDirectory: "workspace:inspect-directory",
   discoverPathAliases: "workspace:discover-path-aliases",
   inspectAgentConfiguration: "workspace:inspect-agent-configuration",
+  sshHostLookup: "ssh:known-hosts",
   discoverLocalResources: "workspace:discover-local-resources",
   checkTargetReadiness: "workspace:check-target-readiness",
   credentialStatus: "credential:status",

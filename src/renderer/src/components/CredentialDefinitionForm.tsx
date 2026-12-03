@@ -41,7 +41,12 @@ export function CredentialDefinitionForm({
   }, []);
 
   const aws = kind === "aws-profile";
-  const options = aws ? resources?.awsProfiles : resources?.agentLogins;
+  const ssh = kind === "ssh-agent";
+  const options = ssh
+    ? resources?.sshKeys
+    : aws
+      ? resources?.awsProfiles
+      : resources?.agentLogins;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -62,25 +67,30 @@ export function CredentialDefinitionForm({
         ? { id: current.sourceProfile, provider: current.providerId }
         : resources?.agentLogins[Number(source)];
     const selection =
-      aws && profile
-        ? {
-            kind: "aws-profile" as const,
-            sourceProfile: profile.name,
-            expectedAccountId: profile.accountId,
-            region: profile.region,
-          }
-        : !aws && login
+      ssh && resources?.sshKeys?.some((key) => key.fingerprint === source)
+        ? { kind: "ssh-agent" as const, fingerprint: source }
+        : aws && profile
           ? {
-              kind: "provider-oauth" as const,
-              sourceProfile: login.id,
-              providerId: login.provider,
+              kind: "aws-profile" as const,
+              sourceProfile: profile.name,
+              expectedAccountId: profile.accountId,
+              region: profile.region,
             }
-          : undefined;
+          : kind === "provider-oauth" && login
+            ? {
+                kind: "provider-oauth" as const,
+                sourceProfile: login.id,
+                providerId: login.provider,
+              }
+            : undefined;
     if (!selection && !current) return;
     setSaving(true);
     setError("");
     try {
-      const metadata = { name: name.trim(), model: model.trim() || undefined };
+      const metadata = {
+        name: name.trim(),
+        ...(ssh ? {} : { model: model.trim() || undefined }),
+      };
       await onSave(current ? metadata : { ...selection!, ...metadata });
     } catch (reason) {
       setError(String(reason));
@@ -113,12 +123,17 @@ export function CredentialDefinitionForm({
             setSource(event.target.value === initial?.kind ? "current" : "");
           }}
         >
+          {(resources?.sshKeys || initial?.kind === "ssh-agent") && (
+            <option value="ssh-agent">SSH agent key</option>
+          )}
           <option value="aws-profile">AWS profile</option>
           <option value="provider-oauth">Provider login</option>
         </select>
       </label>
       <label className="studio-field">
-        <span>{aws ? "AWS profile" : "Agent login"}</span>
+        <span>
+          {ssh ? "Host SSH key" : aws ? "AWS profile" : "Agent login"}
+        </span>
         <select
           required
           disabled={!options?.length && kind !== initial?.kind}
@@ -128,45 +143,61 @@ export function CredentialDefinitionForm({
           <option value="">
             {!resources
               ? "Loading available sources…"
-              : aws
-                ? "Select a profile…"
-                : "Select a login…"}
+              : ssh
+                ? "Select a loaded SSH key…"
+                : aws
+                  ? "Select a profile…"
+                  : "Select a login…"}
           </option>
           {initial && kind === initial.kind && (
             <option value="current">
               {initial.providerId && initial.providerId + " · "}
-              {initial.sourceProfile ?? "Keep existing source"} (saved)
+              {initial.fingerprint ??
+                initial.sourceProfile ??
+                "Keep existing source"}{" "}
+              (saved)
             </option>
           )}
-          {aws
-            ? resources?.awsProfiles.map((p, i) => (
-                <option key={i} value={i}>
-                  {p.name}
-                  {p.accountId && " · " + p.accountId}
+          {ssh
+            ? resources?.sshKeys?.map((key) => (
+                <option key={key.fingerprint} value={key.fingerprint}>
+                  {key.comment} · {key.fingerprint}
                 </option>
               ))
-            : resources?.agentLogins.map((l, i) => (
-                <option key={i} value={i}>
-                  {l.providerLabel} · {l.id}
-                </option>
-              ))}
+            : aws
+              ? resources?.awsProfiles.map((p, i) => (
+                  <option key={i} value={i}>
+                    {p.name}
+                    {p.accountId && " · " + p.accountId}
+                  </option>
+                ))
+              : resources?.agentLogins.map((l, i) => (
+                  <option key={i} value={i}>
+                    {l.providerLabel} · {l.id}
+                  </option>
+                ))}
         </select>
         {options?.length === 0 && kind !== initial?.kind && (
           <small>
-            {aws
-              ? "Configure an AWS profile on this host, then reopen this form."
-              : "Sign in with a supported agent on this host, then reopen this form."}
+            {ssh
+              ? (resources?.sshAgentError ??
+                "Load a key in the host SSH agent, then reopen this form.")
+              : aws
+                ? "Configure an AWS profile on this host, then reopen this form."
+                : "Sign in with a supported agent on this host, then reopen this form."}
           </small>
         )}
       </label>
-      <label className="studio-field">
-        <span>Model (optional)</span>
-        <input
-          maxLength={200}
-          value={model}
-          onChange={(event) => setModel(event.target.value)}
-        />
-      </label>
+      {!ssh && (
+        <label className="studio-field">
+          <span>Model (optional)</span>
+          <input
+            maxLength={200}
+            value={model}
+            onChange={(event) => setModel(event.target.value)}
+          />
+        </label>
+      )}
       {error && (
         <p className="dialog-error" role="alert">
           {error}

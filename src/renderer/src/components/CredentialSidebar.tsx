@@ -121,7 +121,7 @@ export function CredentialSidebar({
                     aria-hidden="true"
                     className={`readiness-dot ${
                       severity === "expired" ||
-                      (!credential.authenticated && !credential.expiresAt)
+                      (!credential.authenticated && !credential.expiresAt && credential.kind !== "ssh-agent")
                         ? "fail"
                         : severity === "expiring"
                           ? "warning"
@@ -136,7 +136,7 @@ export function CredentialSidebar({
                       </span>
                     ) : null}
                   </div>
-                  {needsAction(credential, severity) ? (
+                  {credential.kind !== "ssh-agent" && needsAction(credential, severity) ? (
                     <button
                       className="text-button"
                       disabled={disabled || busyId === credential.id}

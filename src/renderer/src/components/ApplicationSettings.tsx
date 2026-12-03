@@ -347,7 +347,7 @@ function SharedCredentials({
                 <span className="credential-label">
                   <strong>{reference.name}</strong>
                   <small>
-                    {reference.kind === "aws-profile"
+                    {reference.kind === "ssh-agent" ? "SSH agent key" : reference.kind === "aws-profile"
                       ? "AWS profile"
                       : "Provider login"}
                     {reference.sourceProfile && " · " + reference.sourceProfile}

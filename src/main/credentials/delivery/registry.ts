@@ -21,6 +21,7 @@ export class CredentialDeliveryRegistry {
   }
 
   adapterFor(kind: CredentialKind): CredentialDeliveryAdapter {
+    if (kind === "ssh-agent") throw new Error("SSH keys use the target SSH agent socket");
     const id = kind === "provider-oauth" ? "provider-oauth" : "aws";
     const adapter = this.adapters.find((candidate) => candidate.id === id);
     if (!adapter) {

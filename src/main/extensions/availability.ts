@@ -9,7 +9,7 @@ export interface ExtensionGrant {
   version: string;
   manifestDigest: string;
   scope: "application";
-  permission: "read-effective-author";
+  permission: "read-effective-author" | "sign-with-assigned-ssh-keys";
 }
 
 export class ExtensionAvailability {

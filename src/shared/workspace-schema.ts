@@ -1,3 +1,4 @@
+import { parseHostEntry } from "./ssh-known-hosts.js";
 import { z } from "zod";
 import { credentialReferenceSchema } from "./credentials.js";
 import {
@@ -86,6 +87,8 @@ const reservedAgentEnvironmentVariables = new Set([
   "AWS_SESSION_TOKEN",
   "AWS_REGION",
   "AWS_DEFAULT_REGION",
+  "SSH_AUTH_SOCK",
+  "SSH_AGENT_PID",
   "GIT_CONFIG_GLOBAL",
   "GIT_CONFIG_SYSTEM",
   "GIT_CONFIG_NOSYSTEM",
@@ -266,6 +269,13 @@ export const targetSchema = z.object({
   agentRuntime: commandRuntimeSchema.optional(),
   /** Brokered operational identity. Stays the capsule's default AWS profile. */
   operationalCredential: identifier.optional(),
+  sshCredentials: z.array(identifier).max(32).optional(),
+  sshKnownHosts: z.string().max(65536).refine(value =>
+    value.split(/\r?\n/).every(line => {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith("#")) return true;
+      return Boolean(parseHostEntry(trimmed));
+    }), "Enter verified known_hosts lines containing host, key type, and public key").optional(),
   /** Overrides workspace context entries with the same key. */
   context: workspaceContextSchema,
   /** A target-owned VM engine; never a passthrough to the host Docker socket. */
@@ -371,6 +381,11 @@ export function validateWorkspaceReferences(
   const credentialIds = new Set(manifest.credentials.map(({ id }) => id));
 
   assertUniqueIds(manifest.context.documents, "workspace document");
+  const assignedTargetKeys = new Set<string>();
+  const sshIds = new Set(manifest.credentials.filter(ref => ref.kind === "ssh-agent").map(ref => ref.id));
+  if (manifest.inferenceCredential && sshIds.has(manifest.inferenceCredential)) {
+    throw new Error("SSH agent keys cannot be used as inference credentials");
+  }
   assertUniqueMetadataKeys(manifest.context.metadata, "workspace");
   const workspaceSecretLike = secretLikeMetadataKeys(manifest.context.metadata);
   if (workspaceSecretLike.length > 0) {
@@ -439,6 +454,19 @@ export function validateWorkspaceReferences(
       throw new Error(
         `Target '${target.id}' needs an agent profile, a workspace default, or a legacy agent runtime`,
       );
+    }
+    if (
+      target.sshCredentials?.some(id => !sshIds.has(id)) ||
+      new Set(target.sshCredentials).size !== (target.sshCredentials?.length ?? 0)
+    ) throw new Error("Select distinct SSH agent credentials declared in the workspace");
+    for (const ref of manifest.credentials) {
+      if (ref.scope === "target" && target.sshCredentials?.includes(ref.id)) {
+        if (assignedTargetKeys.has(ref.id)) throw new Error("A target-scoped SSH key reference can only be assigned to one target");
+        assignedTargetKeys.add(ref.id);
+      }
+    }
+    if (target.operationalCredential && sshIds.has(target.operationalCredential)) {
+      throw new Error("An SSH key must be assigned under target SSH keys");
     }
     if (
       target.operationalCredential &&

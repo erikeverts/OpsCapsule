@@ -559,6 +559,7 @@ export function App() {
         {editor ? (
           <WorkspaceEditor
             mode={editor.mode}
+            availabilityRevision={availabilityRevision}
             credentialRevision={credentialRevision}
             initialSection={editor.mode === "edit" ? editor.initialSection : undefined}
             initialTargetId={editor.mode === "edit" ? editor.targetId : undefined}
