@@ -622,6 +622,7 @@ export function buildWorkspaceEnvironment(
     TEMP: runtime.temp,
     CLAUDE_CODE_TMPDIR: runtime.temp,
     KUBECONFIG: runtime.kubeconfig,
+    ...(runtime.sshAgentSocket ? { SSH_AUTH_SOCK: runtime.sshAgentSocket } : {}),
     ...(runtime.containerRuntime?.capsule.environment ?? {}),
     // GIT_CONFIG_GLOBAL replaces the user's global file, but Git otherwise
     // still reads a platform system file. macOS puts osxkeychain there, which

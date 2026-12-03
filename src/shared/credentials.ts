@@ -16,7 +16,8 @@ export type CredentialScope = z.infer<typeof credentialScopeSchema>;
  * into OpsCapsule without adding capability. Scoped-down session policies
  * would be a real addition, but nothing needs them yet.
  */
-export const credentialKindSchema = z.enum(["aws-profile", "provider-oauth"]);
+export const sshFingerprintSchema = z.string().regex(/^SHA256:[A-Za-z0-9+/]{43}$/);
+export const credentialKindSchema = z.enum(["aws-profile", "provider-oauth", "ssh-agent"]);
 export type CredentialKind = z.infer<typeof credentialKindSchema>;
 
 const identifier = z
@@ -33,6 +34,7 @@ export const credentialReferenceSchema = z
     id: identifier,
     name: z.string().min(1).max(120),
     kind: credentialKindSchema,
+    fingerprint: sshFingerprintSchema.optional(),
     scope: credentialScopeSchema,
     /** Non-secret selection metadata only. */
     region: z.string().min(1).max(64).optional(),
@@ -49,7 +51,10 @@ export const credentialReferenceSchema = z
       .regex(/^\d{12}$/, "An AWS account id is twelve digits.")
       .optional(),
   })
-  .strict();
+  .strict()
+  .refine(ref => (ref.kind === "ssh-agent") === Boolean(ref.fingerprint), {
+    message: "An SSH agent credential requires a SHA-256 public key fingerprint",
+  });
 
 export type CredentialReference = z.infer<typeof credentialReferenceSchema>;
 
@@ -59,6 +64,7 @@ const definitionFields = {
   model: credentialReferenceSchema.shape.model,
 };
 export const newCredentialDefinitionSchema = z.discriminatedUnion("kind", [
+  z.object({ name: definitionFields.name, kind: z.literal("ssh-agent"), fingerprint: sshFingerprintSchema }).strict(),
   z.object({ ...definitionFields, kind: z.literal("aws-profile"),
     expectedAccountId: credentialReferenceSchema.shape.expectedAccountId,
     region: credentialReferenceSchema.shape.region }).strict(),

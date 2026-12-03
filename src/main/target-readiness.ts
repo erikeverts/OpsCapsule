@@ -131,6 +131,7 @@ async function configurationCheck(
 }
 
 export interface TargetReadinessOptions {
+  readonly sshCheck?: TargetReadinessCheck;
   readonly gitIdentity?: GitIdentitySession;
   readonly extensionHost?: BuiltInExtensionHost;
   readonly extensionEnabled?: (id: string) => Promise<boolean>;
@@ -202,6 +203,7 @@ export async function checkTargetReadiness(
       : "No portable workspace instructions are configured.",
   });
   checks.push(await directoryCheck(resolvedTarget));
+  if (options.sshCheck) checks.push(options.sshCheck);
   if (options.gitIdentity) {
     checks.push(await options.gitIdentity.readiness());
   }

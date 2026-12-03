@@ -273,6 +273,8 @@ export const extensionPermissionsSchema = z
   .object({
     host: z
       .object({
+        sshKnownHosts: z.literal("read-public-host-keys").optional(),
+        sshAgent: z.literal("sign-with-assigned-ssh-keys").optional(),
         gitIdentity: z.literal("read-effective-author").optional(),
         privateState: z
           .array(extensionScopeSchema)

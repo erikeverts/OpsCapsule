@@ -67,6 +67,9 @@ export async function credentialStatus(
       : {}),
   };
 
+  if (reference.kind === "ssh-agent") {
+    return { ...base, authenticated: false, detail: reference.fingerprint };
+  }
   if (reference.kind === "aws-profile") {
     const profile = reference.sourceProfile;
     if (!profile) {
@@ -171,7 +174,7 @@ export async function credentialOverview(
       const usedByTarget = manifest.targets.some(
         (candidate) =>
           candidate.id === selected.targetId &&
-          candidate.operationalCredential === reference.id,
+          (candidate.operationalCredential === reference.id || candidate.sshCredentials?.includes(reference.id)),
       );
       if (usedByTarget) {
         target.push(

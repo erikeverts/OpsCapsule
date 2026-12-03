@@ -167,6 +167,8 @@ function requestedPermissionLabels(manifest: ExtensionManifest): {
 } {
   return {
     host: [
+      ...(manifest.permissions.host.sshKnownHosts ? ["Read public server keys from known_hosts"] : []),
+      ...(manifest.permissions.host.sshAgent ? ["List host SSH public keys and request signatures with keys assigned to a target"] : []),
       ...(manifest.permissions.host.gitIdentity ? ["Read effective Git author name and email for configured repositories and the global default"] : []),
       ...manifest.permissions.host.privateState.map(
         (scope) => `Private ${scope} state`,
@@ -309,7 +311,8 @@ export class BuiltInExtensionHost {
 
   grantFor(id: string): ExtensionGrant | undefined {
     const extension = this.extensions.get(id);
-    const permission = extension?.manifest.permissions.host.gitIdentity;
+    const permissions = extension?.manifest.permissions.host;
+    const permission = permissions?.sshAgent ?? permissions?.gitIdentity;
     if (!extension || !permission) return undefined;
     return {
       extensionId: id,

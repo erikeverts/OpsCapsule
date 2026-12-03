@@ -1,3 +1,6 @@
+import { homedir } from "node:os";
+import { readKnownHostsFile } from "./extensions/ssh-known-hosts.js";
+import { SSH_EXTENSION, discoverMacSshKeys, inspectTargetSsh, activateTargetSsh } from "./extensions/ssh-agent.js";
 import { existsSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -14,6 +17,7 @@ import {
   utilityProcess,
 } from "electron";
 import {
+  sshHostLookupInput,
   choosePathInput,
   paneNoteInput,
   savePaneNoteInput,
@@ -286,7 +290,31 @@ function registerIpcHandlers(availability: ExtensionAvailability): void {
     },
   );
 
-  ipcMain.handle(IPC.discoverLocalResources, () => discoverLocalResources());
+  const sshEnabled = async () => process.platform === "darwin" && await extensionEnabled(SSH_EXTENSION);
+  ipcMain.handle(IPC.sshHostLookup, async (_event, input: unknown) => {
+    if (!await sshEnabled()) throw new Error("Enable SSH agent in Settings → Extensions.");
+    const { host, chooseFile } = sshHostLookupInput.parse(input);
+    let path = join(homedir(), ".ssh", "known_hosts");
+    if (chooseFile) {
+      const selected = await dialog.showOpenDialog({
+        title: "Choose a trusted known_hosts file",
+        defaultPath: join(homedir(), ".ssh"),
+        properties: ["openFile", "showHiddenFiles"],
+      });
+      if (selected.canceled || !selected.filePaths[0]) return null;
+      path = selected.filePaths[0];
+    }
+    try {
+      return await readKnownHostsFile(path, host);
+    } catch (error) {
+      if (!chooseFile && (error as NodeJS.ErrnoException).code === "ENOENT") return { names: [], entries: [] };
+      throw error;
+    }
+  });
+  ipcMain.handle(IPC.discoverLocalResources, async () => ({
+    ...await discoverLocalResources(),
+    ...(await sshEnabled() ? await discoverMacSshKeys() : {}),
+  }));
 
   const preferencesStore = new PreferencesStore(app.getPath("userData"));
 
@@ -367,6 +395,7 @@ function registerIpcHandlers(availability: ExtensionAvailability): void {
         ),
       {
         gitIdentity,
+        sshCheck: (await inspectTargetSsh(resolvedTarget, sshEnabled))?.check,
         extensionHost,
         extensionEnabled,
       },
@@ -402,7 +431,7 @@ function registerIpcHandlers(availability: ExtensionAvailability): void {
         status: (await credentialStatus(store, manifest, reference, knownProfiles)).detail,
         assignments: [
           ...(manifest.inferenceCredential === reference.id ? ["workspace inference"] : []),
-          ...manifest.targets.filter(target => target.operationalCredential === reference.id).map(target => target.name),
+          ...manifest.targets.filter(target => target.operationalCredential === reference.id || target.sshCredentials?.includes(reference.id)).map(target => target.name),
         ],
       }))
     ));
@@ -435,6 +464,7 @@ function registerIpcHandlers(availability: ExtensionAvailability): void {
     // A provider login is taken from the agent's own store on the host, so the
     // user selects a login rather than hunting for a file, and only the
     // selected entry is imported instead of every provider they have used.
+    if (reference.kind === "ssh-agent") throw new Error("Manage private SSH keys in the host agent");
     const secret = request.sourcePath
       ? await readSecretFromFile(request.sourcePath)
       : (request.secret ??
@@ -483,6 +513,7 @@ function registerIpcHandlers(availability: ExtensionAvailability): void {
     const { manifest } = await workspaceRegistry.document(request.workspaceId);
     const reference = requireReference(manifest, request.referenceId);
     const store = credentialStoreFor();
+    if (reference.kind === "ssh-agent") throw new Error("Manage private SSH keys in the host agent");
     await store.forget(
       reference,
       scopeContext(
@@ -525,7 +556,18 @@ function registerIpcHandlers(availability: ExtensionAvailability): void {
       { gitIdentity, resolveHostGitExecutable, extensionHost },
     );
     let broker: CredentialBrokerSession | undefined;
+    let ssh: Awaited<ReturnType<typeof activateTargetSsh>>;
     try {
+      ssh = await activateTargetSsh(runtime, resolvedTarget, workspaceRegistry.stateDirectory, sshEnabled,
+        async (target, keys) => {
+          const choice = await dialog.showMessageBox({
+            type: "question", buttons: ["Launch without SSH", "Allow assigned keys"],
+            defaultId: 0, cancelId: 0, checkboxLabel: "Remember for this target",
+            message: "Allow SSH signatures in " + target + "?",
+            detail: "Processes in this capsule can sign with these host-agent keys until it stops.\n\n" + keys.join("\n"),
+          });
+          return { allow: choice.response === 1, remember: choice.checkboxChecked };
+        });
       await extensionHost.startContainerRuntime(runtime, resolvedTarget);
       const isolation = await prepareIsolation(runtime, resolvedTarget);
 
@@ -534,9 +576,9 @@ function registerIpcHandlers(availability: ExtensionAvailability): void {
         resolvedTarget.credentials.inference,
       ].filter((reference) => reference !== undefined);
 
-      let brokerHandle: CapsuleBroker | undefined;
+      let token: string | undefined;
       if (runtime.brokerSocket && references.length > 0) {
-        const token = createBrokerToken();
+        token = createBrokerToken();
         broker = new CredentialBrokerSession({
           socketPath: runtime.brokerSocket,
           token,
@@ -544,10 +586,12 @@ function registerIpcHandlers(availability: ExtensionAvailability): void {
           issue: createCredentialIssuer(credentialStore, credentialContext),
         });
         await broker.listen();
-        const session = broker;
-        brokerHandle = { token, close: () => session.close() };
       }
 
+      const brokerHandle: CapsuleBroker | undefined = ssh || broker ? {
+        token,
+        async close() { await Promise.all([ssh?.close(), broker?.close()]); },
+      } : undefined;
       return await terminalManager.startWorkspace(
         sessionId,
         resolvedTarget,
@@ -557,7 +601,7 @@ function registerIpcHandlers(availability: ExtensionAvailability): void {
         await extensionHost.paneViews(extensionEnabled),
       );
     } catch (error) {
-      await broker?.close();
+      await Promise.all([ssh?.close(), broker?.close()]);
       await extensionHost.stopContainerRuntime(runtime);
       await cleanupWorkspaceRuntime(runtime);
       throw error;

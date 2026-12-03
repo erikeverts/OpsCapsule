@@ -33,7 +33,8 @@ export function editedReference(
     return { ...previous, ...fields, model: fields.model };
   const sameSource =
     previous.kind === fields.kind &&
-    previous.sourceProfile === fields.sourceProfile &&
+    previous.fingerprint === (fields.kind === "ssh-agent" ? fields.fingerprint : undefined) &&
+    previous.sourceProfile === ("sourceProfile" in fields ? fields.sourceProfile : undefined) &&
     previous.providerId ===
       (fields.kind === "provider-oauth" ? fields.providerId : undefined) &&
     previous.expectedAccountId ===

@@ -146,3 +146,7 @@ capabilities is described in [extensions](docs/extensions.md),
 [extension threat model](docs/extension-security.md). The bundled Colima
 runtime now uses that host boundary; OpsCapsule still does not load third-party
 extension code.
+
+On macOS, the built-in [SSH agent extension](docs/extensions.md#ssh-agent-on-macos)
+lets an enforced capsule use the host-agent keys assigned to its target. Each
+session gets its own socket and verified host entries for Git over SSH.

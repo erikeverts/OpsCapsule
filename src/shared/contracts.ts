@@ -171,6 +171,8 @@ export interface AgentLoginOption {
 }
 
 export interface LocalResourceOptions {
+  sshKeys?: Array<{ fingerprint: string; comment: string }>;
+  sshAgentError?: string;
   awsProfiles: AwsProfileOption[];
   kubernetesContexts: KubernetesContextOption[];
   agentConfigurationFiles: AgentConfigurationFileOption[];
@@ -196,6 +198,7 @@ export interface RuntimePaths {
    * Present only when this capsule brokers credentials. Paths only; no
    * credential value ever crosses the IPC boundary.
    */
+  sshAgentSocket?: string;
   brokerSocket?: string;
   brokerHelper?: string;
   /** Directory holding the workspace context the agent may read. */
@@ -294,6 +297,11 @@ export const deleteWorkspaceInput = z.object({
   workspaceId: z.string().min(1),
   revision: z.string().min(1),
 });
+
+export const sshHostLookupInput = z.object({
+  host: z.string().trim().min(1).max(300).optional(),
+  chooseFile: z.boolean().optional(),
+}).strict();
 
 export const choosePathInput = z.object({
   kind: z.enum(["directory", "file"]),
@@ -422,6 +430,7 @@ export interface OpsCapsuleApi {
     path: string,
     workspaceId?: string,
   ): Promise<AgentConfigurationInspection>;
+  sshHostLookup(input: z.infer<typeof sshHostLookupInput>): Promise<{ names: string[]; entries: string[] } | null>;
   discoverLocalResources(): Promise<LocalResourceOptions>;
   /** Authentication status for every credential the workspace declares. */
   credentialStatus(workspaceId: string): Promise<CredentialStatus[]>;

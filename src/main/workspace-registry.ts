@@ -181,9 +181,13 @@ export class WorkspaceRegistry {
     const replacement = edit && editedReference(manifest.credentials[index]!, edit);
     if (replacement) manifest.credentials[index] = replacement;
     else manifest.credentials.splice(index, 1);
-    if (manifest.inferenceCredential === referenceId) manifest.inferenceCredential = replacement?.id;
+    if (manifest.inferenceCredential === referenceId) manifest.inferenceCredential = replacement?.kind === "ssh-agent" ? undefined : replacement?.id;
     for (const target of manifest.targets) {
-      if (target.operationalCredential === referenceId) target.operationalCredential = replacement?.id;
+      if (target.operationalCredential === referenceId) target.operationalCredential = replacement?.kind === "ssh-agent" ? undefined : replacement?.id;
+      if (target.sshCredentials?.includes(referenceId)) {
+        target.sshCredentials = target.sshCredentials.flatMap(id => id !== referenceId ? [id] :
+          replacement?.kind === "ssh-agent" ? [replacement.id] : []);
+      }
     }
     await this.save(workspaceId, revision, manifest);
   }

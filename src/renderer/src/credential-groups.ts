@@ -20,6 +20,7 @@ export function groupCredentialUsages(
     // AWS sessions are resolved from a host profile. Provider logins are stored
     // under the reference ID, even when two logins have the same provider label.
     const key =
+      reference.kind === "ssh-agent" ? JSON.stringify([reference.kind, reference.fingerprint]) :
       reference.kind === "aws-profile" && reference.sourceProfile
         ? JSON.stringify([reference.kind, "profile", reference.sourceProfile])
         : JSON.stringify([reference.kind, "reference", reference.id]);

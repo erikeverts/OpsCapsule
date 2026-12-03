@@ -84,7 +84,7 @@ interface SessionRecord {
  * session always revokes its credential authority.
  */
 export interface CapsuleBroker {
-  readonly token: string;
+  readonly token?: string;
   close(): Promise<void>;
 }
 
@@ -168,7 +168,7 @@ export class TerminalManager {
       // The session token is the capsule's only authority to request a
       // credential. It travels in the environment rather than argv, and is
       // worthless outside this session.
-      ...(broker ? { [BROKER_TOKEN_VARIABLE]: broker.token } : {}),
+      ...(broker?.token ? { [BROKER_TOKEN_VARIABLE]: broker.token } : {}),
     };
     const cwd = await realpath(resolvedTarget.defaultDirectory.path);
     const shellDefinition = {
@@ -293,6 +293,9 @@ export class TerminalManager {
     }
 
     session.workerState = "stopping";
+    const closingBroker = session.broker?.close().catch(() => {
+      console.warn("Could not clean up session credentials");
+    });
     try {
       session.worker.postMessage(
         { type: "shutdown" } satisfies TerminalWorkerRequest,
@@ -305,9 +308,7 @@ export class TerminalManager {
     } catch {
       session.worker.kill();
     }
-    // Revoke before anything else so a capsule racing teardown cannot obtain
-    // one last credential.
-    await session.broker?.close();
+    await closingBroker;
     for (const terminalId of session.terminalIds) {
       this.terminals.delete(terminalId);
     }
@@ -356,6 +357,9 @@ export class TerminalManager {
       );
     });
     session.worker.on("exit", (exitCode) => {
+      if (session.workerState !== "stopping") {
+        void session.broker?.close().catch(() => console.warn("Could not clean up session credentials"));
+      }
       const exitedBeforeReady = session.workerState === "starting";
       if (exitedBeforeReady || exitCode !== 0 || session.terminalIds.size > 0) {
         const diagnostics = session.diagnostics.trim();

@@ -3,7 +3,7 @@ import { createServer, type Server } from "node:http";
 import type { CredentialReference } from "../../shared/credentials.js";
 
 /**
- * The broker socket is the only route out of a capsule back into the
+ * The HTTP credential socket is a session-scoped route back into the
  * application, so everything arriving on it is treated as untrusted input with
  * the same seriousness as the renderer IPC surface.
  *

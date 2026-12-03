@@ -1,3 +1,4 @@
+import { TrustedHostPicker } from "./TrustedHostPicker";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { stringify } from "yaml";
 import { ZodError } from "zod";
@@ -50,6 +51,7 @@ type EditorSection =
 interface WorkspaceEditorProps {
   initialSection?: EditorSection;
   credentialRevision: number;
+  availabilityRevision: number;
   initialTargetId?: string;
   mode: "create" | "edit";
   workspaceId?: string;
@@ -264,6 +266,15 @@ function EditorSectionHeader({
       {action}
     </header>
   );
+}
+
+function TargetSection({ title, summary, children }: {
+  title: string; summary: string; children: React.ReactNode;
+}) {
+  return <details className="target-section">
+    <summary><strong>{title}</strong><small>{summary}</small></summary>
+    <div className="studio-fields">{children}</div>
+  </details>;
 }
 
 function Field({
@@ -577,6 +588,7 @@ function DocumentRows({
 export function WorkspaceEditor({
   initialSection = "general",
   credentialRevision,
+  availabilityRevision,
   initialTargetId,
   mode,
   workspaceId,
@@ -595,10 +607,8 @@ export function WorkspaceEditor({
   );
   const [section, setSection] = useState<EditorSection>(initialSection);
   const [loading, setLoading] = useState(mode === "edit");
-  const initialTargetCard = useRef<HTMLElement>(null);
-  useEffect(() => {
-    if (!loading) initialTargetCard.current?.scrollIntoView({ block: "start" });
-  }, [loading, initialTargetId]);
+  const yamlDialog = useRef<HTMLDialogElement>(null);
+  const [selectedTargetIndex, setSelectedTargetIndex] = useState<number>();
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -724,7 +734,7 @@ export function WorkspaceEditor({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [availabilityRevision]);
 
   useEffect(() => {
     if (localResources.awsProfiles.length === 0) {
@@ -1057,6 +1067,9 @@ export function WorkspaceEditor({
     );
   }
 
+  const workspaceSshKeys = draft.credentials.filter(ref => ref.kind === "ssh-agent");
+  const targetIndex = Math.min(draft.targets.length - 1, selectedTargetIndex ??
+    Math.max(0, draft.targets.findIndex(target => target.id === initialTargetId)));
   return (
     <section className="workspace-studio">
       <header className="studio-header">
@@ -1068,6 +1081,7 @@ export function WorkspaceEditor({
           </p>
         </div>
         <div className="header-actions">
+          {section === "targets" && <button type="button" className="secondary-button" onClick={() => yamlDialog.current?.showModal()}>Preview YAML</button>}
           {mode === "edit" ? (
             <button
               className="danger-button"
@@ -1110,7 +1124,7 @@ export function WorkspaceEditor({
         </div>
       ) : null}
 
-      <div className="studio-layout">
+      <div className={section === "targets" ? "studio-layout targets-layout" : "studio-layout"}>
         <nav className="studio-navigation" aria-label="Workspace editor sections">
           {editorSections.map((item) => (
             <button
@@ -2348,6 +2362,10 @@ export function WorkspaceEditor({
                   </div>
                 ) : null}
                 {draft.credentials.map((credential, index) => {
+                  const targetScopedKey = credential.kind === "ssh-agent" && credential.scope === "target";
+                  const assignedTargets = targetScopedKey
+                    ? draft.targets.filter(target => target.sshCredentials?.includes(credential.id))
+                    : [];
                   const status = credentialStatuses.find(
                     (entry) => entry.id === credential.id,
                   );
@@ -2383,6 +2401,7 @@ export function WorkspaceEditor({
                                 delete next.inferenceCredential;
                               }
                               for (const target of next.targets) {
+                                if (target.sshCredentials) target.sshCredentials = target.sshCredentials.filter(id => id !== credential.id);
                                 if (
                                   target.operationalCredential === credential.id
                                 ) {
@@ -2414,11 +2433,20 @@ export function WorkspaceEditor({
                           value={credential.kind}
                           onChange={(event) =>
                             updateDraft((next) => {
-                              next.credentials[index]!.kind = event.target
-                                .value as typeof credential.kind;
+                              const { id, name, scope } = next.credentials[index]!;
+                              const kind = event.target.value as typeof credential.kind;
+                              next.credentials[index] = { id, name, scope, kind };
+                              if (kind === "ssh-agent" && next.inferenceCredential === id) delete next.inferenceCredential;
+                              for (const target of next.targets) {
+                                if (kind === "ssh-agent" && target.operationalCredential === id) delete target.operationalCredential;
+                                if (kind !== "ssh-agent" && target.sshCredentials) {
+                                  target.sshCredentials = target.sshCredentials.filter(key => key !== id);
+                                }
+                              }
                             })
                           }
                         >
+                          {(localResources.sshKeys || credential.kind === "ssh-agent") && <option value="ssh-agent">SSH agent key</option>}
                           <option value="aws-profile">AWS session</option>
                           <option value="provider-oauth">Provider login</option>
                         </select>
@@ -2446,6 +2474,45 @@ export function WorkspaceEditor({
                         </select>
                       </Field>
 
+                      {targetScopedKey && (
+                        <Field label="Assigned target">
+                          <select
+                            value={assignedTargets.length > 1 ? "!" : assignedTargets[0]?.id ?? ""}
+                            onChange={event => {
+                              const targetId = event.target.value;
+                              updateDraft(next => {
+                                for (const target of next.targets) {
+                                  const assigned = target.sshCredentials?.includes(credential.id);
+                                  if (target.id === targetId && !assigned) {
+                                    target.sshCredentials = [...(target.sshCredentials ?? []), credential.id];
+                                  } else if (target.id !== targetId && assigned) {
+                                    target.sshCredentials = target.sshCredentials?.filter(id => id !== credential.id);
+                                  }
+                                }
+                              });
+                            }}
+                          >
+                            {assignedTargets.length > 1 && <option value="!" disabled>Choose one target…</option>}
+                            <option value="">Unassigned</option>
+                            {draft.targets.map(target => (
+                              <option key={target.id} value={target.id}>{target.name}</option>
+                            ))}
+                          </select>
+                        </Field>
+                      )}
+                      {credential.kind === "ssh-agent" ? (
+                        <Field label="Host SSH key" hint={localResources.sshAgentError ?? "Select a loaded key by fingerprint."}>
+                          <select value={credential.fingerprint ?? ""} onChange={event => {
+                            const value = event.target.value;
+                            updateDraft(next => { next.credentials[index]!.fingerprint = value || undefined; });
+                          }}>
+                            <option value="">Select a key…</option>
+                            {credential.fingerprint && !localResources.sshKeys?.some(key => key.fingerprint === credential.fingerprint) &&
+                              <option value={credential.fingerprint}>{credential.fingerprint} (saved)</option>}
+                            {localResources.sshKeys?.map(key => <option key={key.fingerprint} value={key.fingerprint}>{key.comment} · {key.fingerprint}</option>)}
+                          </select>
+                        </Field>
+                      ) : <>
                       {credential.kind === "provider-oauth" ? (
                         <Field
                           label="Agent login"
@@ -2626,6 +2693,7 @@ export function WorkspaceEditor({
                           ) : null}
                         </div>
                       </div>
+                      </>}
                     </article>
                   );
                 })}
@@ -2690,14 +2758,14 @@ export function WorkspaceEditor({
                     <option value="">
                       None · agents use the target identity
                     </option>
-                    {draft.credentials.map((credential) => (
+                    {draft.credentials.filter(ref => ref.kind !== "ssh-agent").map((credential) => (
                       <option key={credential.id} value={credential.id}>
                         {credential.name}
                       </option>
                     ))}
                     {reusableCredentials.length > 0 ? (
                       <optgroup label="Reusable credentials">
-                        {reusableCredentials.map((candidate) => (
+                        {reusableCredentials.filter(ref => ref.kind !== "ssh-agent").map((candidate) => (
                           <option key={candidate.id} value={candidate.id}>
                             {candidate.name}
                           </option>
@@ -2755,6 +2823,7 @@ export function WorkspaceEditor({
                   <button
                     className="small-button"
                     onClick={() => {
+                      setSelectedTargetIndex(draft.targets.length);
                       const name = "Target";
                       const id = uniqueIdentifier(
                         name,
@@ -2798,15 +2867,16 @@ export function WorkspaceEditor({
                 }
               />
               <div className="studio-stack">
-                {draft.targets.map((target, index) => (
+                {draft.targets.map((target, index) => index === targetIndex && (
                   <article
-                    ref={target.id === initialTargetId ? initialTargetCard : undefined}
                     className={`studio-card target-editor-card risk-border-${target.risk}`}
                     key={index}
                   >
                     <div className="resource-card-header">
                       <div>
-                        <strong>{target.name || "Untitled target"}</strong>
+                        {draft.targets.length > 1 ? <select aria-label="Target to edit" value={index} onChange={event => setSelectedTargetIndex(Number(event.target.value))}>
+                          {draft.targets.map((item, position) => <option key={position} value={position}>{item.name || "Untitled target"}</option>)}
+                        </select> : <strong>{target.name || "Untitled target"}</strong>}
                         <span className={`risk-badge risk-${target.risk}`}>
                           {target.risk}
                         </span>
@@ -2873,6 +2943,8 @@ export function WorkspaceEditor({
                           <option value="production">Production</option>
                         </select>
                       </Field>
+                    </div>
+                    <TargetSection title="Resources" summary={`${target.directories.length} ${target.directories.length === 1 ? "directory" : "directories"}`}>
                       <Field label="Cloud connection">
                         <select
                           value={target.cloudConnection ?? ""}
@@ -2917,7 +2989,7 @@ export function WorkspaceEditor({
                           {draft.credentials
                             .filter(
                               (credential) =>
-                                credential.id !== draft.inferenceCredential,
+                                credential.kind !== "ssh-agent" && credential.id !== draft.inferenceCredential,
                             )
                             .map((credential) => (
                               <option key={credential.id} value={credential.id}>
@@ -2926,43 +2998,6 @@ export function WorkspaceEditor({
                             ))}
                         </select>
                       </Field>
-                      <div className="studio-subsection">
-                        <span className="studio-subsection-label">
-                          Context overrides
-                        </span>
-                        <p className="field-hint">
-                          An entry with the same key as a workspace entry
-                          replaces it for this target, which is how one key
-                          holds a different URL per environment. A key that
-                          exists only here is added for this target alone.
-                        </p>
-                        <MetadataRows
-                          entries={target.context.metadata}
-                          inheritable={draft.context.metadata}
-                          onChange={(mutate) =>
-                            updateDraft((next) =>
-                              mutate(next.targets[index]!.context.metadata),
-                            )
-                          }
-                        />
-
-                        <span className="studio-subsection-label">
-                          Documents for this target
-                        </span>
-                        <p className="field-hint">
-                          Added for this target alone. An identifier matching a
-                          workspace document replaces it here.
-                        </p>
-                        <DocumentRows
-                          documents={target.context.documents}
-                          onBrowse={(apply) => void browsePath("file", apply)}
-                          onChange={(mutate) =>
-                            updateDraft((next) =>
-                              mutate(next.targets[index]!.context.documents),
-                            )
-                          }
-                        />
-                      </div>
                       <Field label="Kubernetes context">
                         <select
                           value={target.kubernetesContext ?? ""}
@@ -2985,7 +3020,7 @@ export function WorkspaceEditor({
                           ))}
                         </select>
                       </Field>
-                      <Field label="Directories" wide>
+                      <fieldset className="target-directories studio-field-wide"><legend>Directories</legend>
                         <div className="choice-grid">
                           {draft.directories.map((directory) => (
                             <label key={directory.id}>
@@ -3011,7 +3046,7 @@ export function WorkspaceEditor({
                             </label>
                           ))}
                         </div>
-                      </Field>
+                      </fieldset>
                       <Field label="Default directory">
                         <select
                           value={target.defaultDirectory}
@@ -3028,6 +3063,8 @@ export function WorkspaceEditor({
                           ))}
                         </select>
                       </Field>
+                    </TargetSection>
+                    <TargetSection title="Agent and isolation" summary={target.isolation.mode === "enforced" ? "Enforced" : "Context only"}>
                       <Field
                         label="Agent profile"
                         hint="Leave inherited to use the workspace default."
@@ -3101,8 +3138,105 @@ export function WorkspaceEditor({
                           </Field>
                         </>
                       ) : null}
+                      <Field label="Isolation">
+                        <select
+                          disabled={Boolean(target.containerRuntime)}
+                          value={target.isolation.mode}
+                          onChange={(event) =>
+                            updateDraft((next) => {
+                              next.targets[index]!.isolation.mode = event.target.value as
+                                | "enforced"
+                                | "context-only";
+                            })
+                          }
+                        >
+                          <option value="enforced">Enforced</option>
+                          <option value="context-only">Context only</option>
+                        </select>
+                      </Field>
+                      <Field label="Network">
+                        <select
+                          disabled={Boolean(target.containerRuntime)}
+                          value={target.isolation.network.mode}
+                          onChange={(event) =>
+                            updateDraft((next) => {
+                              next.targets[index]!.isolation.network.mode = event.target.value as
+                                | "public"
+                                | "deny"
+                                | "allowlist";
+                            })
+                          }
+                        >
+                          <option value="public">Public destinations</option>
+                          <option value="deny">Deny network</option>
+                          <option value="allowlist">Allowlist</option>
+                        </select>
+                      </Field>
+                      {target.isolation.network.mode === "allowlist" ? (
+                        <Field label="Allowed domains" wide hint="One domain or wildcard per line.">
+                          <textarea
+                            rows={4}
+                            value={target.isolation.network.allowedDomains.join("\n")}
+                            onChange={(event) =>
+                              updateDraft((next) => {
+                                next.targets[index]!.isolation.network.allowedDomains =
+                                  event.target.value
+                                    .split("\n")
+                                    .map((value) => value.trim())
+                                    .filter(Boolean);
+                              })
+                            }
+                          />
+                        </Field>
+                      ) : null}
+                    </TargetSection>
+                      {(localResources.sshKeys || workspaceSshKeys.length > 0 || target.sshCredentials?.length || target.sshKnownHosts) ? (
+                        <TargetSection title="SSH access" summary={`${target.sshCredentials?.length ?? 0} assigned ${target.sshCredentials?.length === 1 ? "key" : "keys"}`}>
+                          <div className="studio-field-wide">
+                            <strong className="target-subheading">Signing keys</strong>
+                            {!workspaceSshKeys.length && (
+                              <p className="field-hint">Add an SSH agent key under Workspace Studio → Credentials.</p>
+                            )}
+                            {workspaceSshKeys.map(ref => {
+                              const owner = ref.scope === "target"
+                                ? draft.targets.find(other => other.id !== target.id && other.sshCredentials?.includes(ref.id))
+                                : undefined;
+                              const checked = target.sshCredentials?.includes(ref.id) ?? false;
+                              return (
+                                <label key={ref.id} className="checkbox-field ssh-key-choice">
+                                  <input type="checkbox" checked={checked} disabled={Boolean(owner) && !checked}
+                                    onChange={event => {
+                                      const include = event.target.checked;
+                                      updateDraft(next => {
+                                        const item = next.targets[index]!;
+                                        const other = (item.sshCredentials ?? []).filter(id => id !== ref.id);
+                                        item.sshCredentials = include ? [...other, ref.id] : other;
+                                      });
+                                    }}
+                                  />
+                                  <span>{ref.name}
+                                    <small title={ref.fingerprint}>{ref.fingerprint}</small>
+                                    {owner && <small>Assigned to {owner.name}. Change the assigned target under Credentials.</small>}
+                                  </span>
+                                </label>
+                              );
+                            })}
+                            {!localResources.sshKeys && workspaceSshKeys.length > 0 && (
+                              <p className="field-hint">To use assigned keys, enable SSH agent in Settings → Extensions on macOS.</p>
+                            )}
+                          </div>
+                          <div className="studio-field-wide">
+                            <TrustedHostPicker key={target.id} value={target.sshKnownHosts ?? ""} onChange={edit =>
+                              updateDraft(next => {
+                                const item = next.targets[index]!;
+                                item.sshKnownHosts = edit(item.sshKnownHosts ?? "") || undefined;
+                              })
+                            } />
+                          </div>
+                        </TargetSection>
+                      ) : null}
+                    <TargetSection title="Containers" summary={target.containerRuntime ? "Docker enabled" : "Off"}>
                       <div className="studio-field studio-field-wide">
-                        <span>Containers</span>
                         <label className="checkbox-field">
                           <input
                             checked={Boolean(target.containerRuntime)}
@@ -3197,58 +3331,46 @@ export function WorkspaceEditor({
                           </p>
                         </>
                       ) : null}
-                      <Field label="Isolation">
-                        <select
-                          disabled={Boolean(target.containerRuntime)}
-                          value={target.isolation.mode}
-                          onChange={(event) =>
-                            updateDraft((next) => {
-                              next.targets[index]!.isolation.mode = event.target.value as
-                                | "enforced"
-                                | "context-only";
-                            })
+                    </TargetSection>
+                    <TargetSection title="Context overrides" summary={`${target.context.metadata.length} fields · ${target.context.documents.length} documents`}>
+                      <div className="studio-field-wide target-context">
+                        <span className="studio-subsection-label">
+                          Metadata
+                        </span>
+                        <p className="field-hint">
+                          An entry with the same key as a workspace entry
+                          replaces it for this target, which is how one key
+                          holds a different URL per environment. A key that
+                          exists only here is added for this target alone.
+                        </p>
+                        <MetadataRows
+                          entries={target.context.metadata}
+                          inheritable={draft.context.metadata}
+                          onChange={(mutate) =>
+                            updateDraft((next) =>
+                              mutate(next.targets[index]!.context.metadata),
+                            )
                           }
-                        >
-                          <option value="enforced">Enforced</option>
-                          <option value="context-only">Context only</option>
-                        </select>
-                      </Field>
-                      <Field label="Network">
-                        <select
-                          disabled={Boolean(target.containerRuntime)}
-                          value={target.isolation.network.mode}
-                          onChange={(event) =>
-                            updateDraft((next) => {
-                              next.targets[index]!.isolation.network.mode = event.target.value as
-                                | "public"
-                                | "deny"
-                                | "allowlist";
-                            })
+                        />
+
+                        <span className="studio-subsection-label">
+                          Documents for this target
+                        </span>
+                        <p className="field-hint">
+                          Added for this target alone. An identifier matching a
+                          workspace document replaces it here.
+                        </p>
+                        <DocumentRows
+                          documents={target.context.documents}
+                          onBrowse={(apply) => void browsePath("file", apply)}
+                          onChange={(mutate) =>
+                            updateDraft((next) =>
+                              mutate(next.targets[index]!.context.documents),
+                            )
                           }
-                        >
-                          <option value="public">Public destinations</option>
-                          <option value="deny">Deny network</option>
-                          <option value="allowlist">Allowlist</option>
-                        </select>
-                      </Field>
-                      {target.isolation.network.mode === "allowlist" ? (
-                        <Field label="Allowed domains" wide hint="One domain or wildcard per line.">
-                          <textarea
-                            rows={4}
-                            value={target.isolation.network.allowedDomains.join("\n")}
-                            onChange={(event) =>
-                              updateDraft((next) => {
-                                next.targets[index]!.isolation.network.allowedDomains =
-                                  event.target.value
-                                    .split("\n")
-                                    .map((value) => value.trim())
-                                    .filter(Boolean);
-                              })
-                            }
-                          />
-                        </Field>
-                      ) : null}
-                    </div>
+                        />
+                      </div>
+                    </TargetSection>
                   </article>
                 ))}
               </div>
@@ -3256,7 +3378,12 @@ export function WorkspaceEditor({
           ) : null}
         </div>
 
-        <aside className="yaml-preview">
+        {section === "targets" ? (
+          <dialog ref={yamlDialog} className="target-yaml-dialog" aria-label="Workspace YAML preview">
+            <header><strong>Workspace YAML</strong><button className="small-button" type="button" onClick={() => yamlDialog.current?.close()}>Close preview</button></header>
+            <pre>{yaml}</pre>
+          </dialog>
+        ) : <aside className="yaml-preview">
           <header>
             <div>
               <strong>YAML preview</strong>
@@ -3265,7 +3392,7 @@ export function WorkspaceEditor({
             <span className={`validation-dot ${validationError ? "invalid" : "valid"}`} />
           </header>
           <pre>{yaml}</pre>
-        </aside>
+        </aside>}
       </div>
     </section>
   );
